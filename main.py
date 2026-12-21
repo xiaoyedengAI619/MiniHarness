@@ -13,7 +13,9 @@ from tutorial import scenario_tutorial
 
 SCENARIOS = {"shop": shop, "device": device}
 RULES = (" 问时间请调用 current_time。问当前天气须调用 weather，未指定城市时先问城市，"
-         "不要推断用户位置。若刚追问城市，用户直接回答城市名，则查询该城市。"
+         "不要推断用户位置。仅当本窗口上一轮用户明确问天气且助手刚追问城市，才把城市名当作天气补充。"
+         "否则单独收到地名先问用户想了解什么，不要声称曾经问过城市。"
+         "weather_intent_required 时请澄清意图，不调用其他工具代替，不猜天气。"
          "城市用本条消息中的原名，不含街道。天气结果注明城市、当地时间和 Open-Meteo 来源。"
          "工具失败时不要猜测，city_required 或 ambiguous_city 时追问明确的城市。"
          "只在用户要求时修改待办。查询状态须用 todo.list（action=list），"

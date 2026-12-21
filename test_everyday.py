@@ -33,6 +33,33 @@ class EverydayTests(unittest.TestCase):
         self.assertEqual(self.execute("current_time", timezone="../x")["error"], "unknown_timezone")
 
     @patch("everyday.httpx.Client")
+    def test_city_only_uses_current_window_clarification(self, client):
+        from session import Session
+        with tempfile.TemporaryDirectory() as folder:
+            from contextlib import closing
+            path = Path(folder) / "test.sqlite3"
+            def ask(session, text, model):
+                return run_turn(text, model, registry=self.registry, system_prompt="test",
+                                session=session, verify=True)
+
+            with closing(Session(path, "u", "a", "device")) as a, closing(Session(path, "u", "b", "device")) as b:
+                ask(a, "今天天气怎么样", Mock(return_value={"role": "assistant", "content": "请问你想查询哪个城市的天气？"}))
+                ask(b, "我叫什么名字", Mock(return_value={"role": "assistant", "content": "你没说过名字。"}))
+                for session, allowed in [(b, False), (a, True)]:
+                    model = Mock(side_effect=[request_tool("w", "weather", city="上海"),
+                                              {"role": "assistant", "content": "收到"}])
+                    with patch("everyday.weather", return_value={"city": "上海"}) as lookup:
+                        registry = calculator_registry()
+                        register_everyday(registry)
+                        run_turn("上海", model, registry=registry, session=session, verify=True, system_prompt="test")
+                        self.assertEqual(lookup.call_count, int(allowed))
+                    ctx, schemas = model.call_args.args
+                    self.assertEqual("weather" in [s["function"]["name"] for s in schemas], allowed)
+                    self.assertEqual(json.loads(ctx[-1]["content"])["ok"], allowed)
+                    self.assertEqual(any("哪个城市" in (m.get("content") or "") for m in ctx), allowed)
+        client.assert_not_called()
+
+    @patch("everyday.httpx.Client")
     def test_never_guess_city(self, client):
         fake = Mock(side_effect=[request_tool("w", "weather", city="广州"),
                                  {"role": "assistant", "content": "哪个城市？"}])

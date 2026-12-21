@@ -4,7 +4,7 @@ from time import monotonic
 
 from context import build_context
 from tools import ToolRegistry
-from verify import check_request, checked_answer
+from verify import check_request, checked_answer, weather_requested
 
 
 class AgentError(Exception):
@@ -74,7 +74,7 @@ def run_turn(text, model, *, registry: ToolRegistry, system_prompt: str,
             for call in pending:
                 fn = call["function"]
                 started = monotonic()
-                error = check_request(messages[0]["content"], fn) if verify else None
+                error = check_request(messages[0]["content"], fn, history) if verify else None
                 result = ({"ok": False, "error": error} if error
                           else registry.execute(fn, turn=turn, call=call["id"]))
                 used += 1
@@ -95,7 +95,10 @@ def run_turn(text, model, *, registry: ToolRegistry, system_prompt: str,
         save()  # 网络超时也要消耗一次请求预算。
         if trace:
             trace(f"[模型请求 {steps}] 当前消息数 {len(context)}")
-        reply = model(context, registry.schemas())
+        schemas = registry.schemas()
+        if verify and not weather_requested(messages[0]["content"], history):
+            schemas = [s for s in schemas if s["function"]["name"] != "weather"]
+        reply = model(context, schemas)
         if not isinstance(reply, dict) or reply.get("role") != "assistant":
             stop("模型响应格式不正确")
         if reply.get("_has_reasoning"):
