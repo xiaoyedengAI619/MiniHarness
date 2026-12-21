@@ -45,28 +45,28 @@ class ToolRegistry:
     def __init__(self):
         self._entries = {}
 
-    def register(self, name, description, model, handler):
+    def register(self, name, description, model, handler, *, contextual=False):
         if name in self._entries:
             raise ValueError(f"重复注册工具 {name}")
-        self._entries[name] = (description, model, handler)
+        self._entries[name] = (description, model, handler, contextual)
 
     def schemas(self):
         functions = []
-        for name, (description, model, _) in self._entries.items():
+        for name, (description, model, _, _) in self._entries.items():
             functions.append({"type": "function", "function": {
                 "name": name, "description": description, "parameters": schema_for(model),
             }})
         return functions
 
-    def execute(self, function):
+    def execute(self, function, *, turn=None, call=None):
         entry = self._entries.get(function["name"])
         if entry is None:
             return {"ok": False, "error": "unknown_tool"}
-        _, model, handler = entry
-        return invoke(model, handler, function["arguments"])
+        _, model, handler, contextual = entry
+        return invoke(model, handler, function["arguments"], contextual, turn, call)
 
 
-def invoke(model, handler, arguments):
+def invoke(model, handler, arguments, contextual, turn, call):
     try:
         raw = json.loads(arguments, parse_int=Decimal, parse_float=Decimal)
     except (ValueError, DecimalException, RecursionError):
@@ -75,6 +75,9 @@ def invoke(model, handler, arguments):
         args = model.model_validate(raw)
     except ValidationError:
         return {"ok": False, "error": "invalid_arguments"}
+    # 持久化工具直接返回回执。数据库异常必须交给运行时保留检查点。
+    if contextual:
+        return handler(args, turn, call)
     try:
         return {"ok": True, "data": handler(args)}
     except ToolError as exc:

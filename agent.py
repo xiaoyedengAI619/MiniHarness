@@ -1,5 +1,8 @@
 """运行时只负责循环和校验。选择工具的是模型，执行工具的是 Python。"""
 import json
+from time import monotonic
+
+from context import build_context
 from tools import ToolRegistry
 
 
@@ -20,40 +23,97 @@ def validate_calls(calls):
             raise AgentError("缺少工具名或参数字符串")
 
 
-def run_turn(text, model, *, registry: ToolRegistry, system_prompt: str, max_steps=8, max_tools=12, trace=None):
-    messages = [
-        {"role": "system", "content": system_prompt},
-        {"role": "user", "content": text},
-    ]
-    used = 0
-    for step in range(1, max_steps + 1):
+def pending_calls(messages):
+    """检查点可能位于一批调用的中间，跳过已有回执的前缀。"""
+    index = len(messages) - 1
+    while messages[index]["role"] == "tool":
+        index -= 1
+    calls = messages[index].get("tool_calls", [])
+    return calls[len(messages) - 1 - index:]
+
+
+def run_turn(text, model, *, registry: ToolRegistry, system_prompt: str,
+             max_steps=8, max_tools=12, trace=None, session=None, budget=16000):
+    """text=None 表示从当前窗口的持久检查点恢复。"""
+    if max_steps < 1 or max_tools < 0:
+        raise AgentError("模型请求上限必须为正，工具上限不能为负")
+    turn, steps, history = None, 0, []
+    if session:
+        row = session.active()
+        if text is not None:
+            if row:
+                raise AgentError("存在未完成轮次，请先恢复或放弃")
+            row = session.start(text)
+        if not row:
+            raise AgentError("本窗口没有未完成轮次")
+        turn, steps = row["id"], row["steps"]
+        messages = json.loads(row["messages"])
+        history = session.history()
+    elif text is not None:
+        messages = [{"role": "user", "content": text}]
+    else:
+        raise AgentError("恢复需要指定会话")
+
+    def save(state="active"):
+        if session:
+            session.save(turn, messages, steps, state)
+
+    def stop(reason):
+        save("stopped")
+        raise AgentError(reason)
+
+    used = sum(m["role"] == "tool" for m in messages)
+    while True:
+        pending = pending_calls(messages)
+        if steps >= max_steps:
+            stop(f"模型请求达到上限，已调用工具 {used} 次，最后一批未执行")
+        if pending:
+            if used + len(pending) > max_tools:
+                stop(f"工具调用预算不足，已调用 {used} 次，本批未执行")
+            for call in pending:
+                fn = call["function"]
+                started = monotonic()
+                result = registry.execute(fn, turn=turn, call=call["id"])
+                used += 1
+                messages.append({"role": "tool", "tool_call_id": call["id"],
+                                 "content": json.dumps(result, ensure_ascii=False)})
+                save()
+                if trace:
+                    status = "成功" if result["ok"] else result["error"]
+                    trace(f"[工具 {used}] {call['id']} {fn['name']} → {status} "
+                          f"({(monotonic() - started)*1000:.1f} ms)")
+            continue
+
+        try:
+            context = build_context(system_prompt, history, messages, budget)
+        except ValueError as exc:
+            raise AgentError(str(exc)) from exc
+        steps += 1
+        save()  # 网络超时也要消耗一次请求预算。
         if trace:
-            trace(f"[模型请求 {step}] 当前消息数 {len(messages)}")
-        reply = model(messages.copy(), registry.schemas())
+            trace(f"[模型请求 {steps}] 当前消息数 {len(context)}")
+        reply = model(context, registry.schemas())
         if not isinstance(reply, dict) or reply.get("role") != "assistant":
-            raise AgentError("模型响应格式不正确")
+            stop("模型响应格式不正确")
         calls = reply.get("tool_calls")
         if calls is None or calls == []:
             answer = reply.get("content")
             if not isinstance(answer, str) or not answer.strip():
-                raise AgentError("模型没有返回答案或工具调用")
+                stop("模型没有返回答案或工具调用")
+            messages.append(reply)
+            save("done")
             return answer.strip()
-
         if not isinstance(calls, list):
-            raise AgentError("工具调用应为列表")
-        validate_calls(calls)
-        if step == max_steps:
-            raise AgentError(f"模型请求达到上限，已调用工具 {used} 次，最后一批未执行")
-        if used + len(calls) > max_tools:
-            raise AgentError(f"工具调用预算不足，已调用 {used} 次，本批未执行")
-
-        # 必须先记下模型的请求，再依次附上同一批的所有工具结果。
+            stop("工具调用应为列表")
+        try:
+            validate_calls(calls)
+        except AgentError:
+            save("stopped")
+            raise
+        if steps == max_steps:
+            stop(f"模型请求达到上限，已调用工具 {used} 次，最后一批未执行")
+        previous = {m["tool_call_id"] for m in messages if m["role"] == "tool"}
+        if any(c["id"] in previous for c in calls):
+            stop("本轮工具调用编号重复")
         messages.append(reply)
-        for call in calls:
-            result = registry.execute(call["function"])
-            used += 1
-            messages.append({"role": "tool", "tool_call_id": call["id"],
-                             "content": json.dumps(result, ensure_ascii=False)})
-            if trace:
-                trace(f"[工具 {used}] {call['id']} {call['function']['name']} → {'成功' if result['ok'] else result['error']}")
-    raise AgentError("模型请求上限必须大于零")
+        save()  # 在执行任何写操作前固定模型请求及其编号。

@@ -39,6 +39,38 @@ python -X utf8 main.py --scenario device --live "请估算设备 A 可以连续�
 
 参考 [DeepSeek 工具调用文档](https://api-docs.deepseek.com/zh-cn/guides/tool_calls)。test_client.py 使用本地模拟 HTTP 检查 SDK 消息格式。真实模型自主选择工具仍待联网验证。
 
-## 当前边界
+## 持久化演示
 
-每轮最多 8 次模型请求和 12 次工具调用。每次输入从空历史开始，尚未实现跨轮追问、Todo、持久化或压缩。注册表适用于可信的本地工具，不提供进程级沙箱。
+不加模式选项的演示保持无状态。以下命令使用同一个本地数据库，每次启动都是一个新进程。模型响应由教学脚本提供，查询、计算和数据库写入实际执行。
+
+```powershell
+python -X utf8 main.py --offline "估算 A 并记待办" --scenario device --window a
+python -X utf8 main.py --offline "列表" --scenario device --window b
+python -X utf8 main.py --offline "列表" --scenario device --window a
+python -X utf8 main.py --offline "完成 1" --scenario device --window a
+python -X utf8 main.py --offline "估算 B 并记待办" --scenario device --window a
+```
+
+全新数据库中 A 的理论值为 4 小时，创建的待办编号为 1。已有数据时用列表中的实际编号。窗口 b 看不到这条记录。B 缺少功耗，仅追问。另可试“添加 学习 Python”“取消 1”“刚才说了什么”，或在 shop 场景输入“未发货就记待办 123456”。这些指令只验证固定路径，开放式对话请用 --chat。
+
+使用 --user、--window、--scenario 和运行模式共同隔离数据。--live、--chat 和 --resume 共享同一联网空间，可能向模型发送该空间的历史。--offline 和 --retry-offline 使用独立的教学空间。--db 可指定文件，默认 miniharness.sqlite3。数据明文保存在本地，本地标识不具备身份认证功能。
+
+## 中断、回执与恢复
+
+1. session.py 用 turns 存整轮消息、模型请求次数和状态。每个窗口只允许一个活动轮次。调用前先保存 assistant 请求，完成每个工具后再存回执。恢复时按已有回执数量跳过该批已完成的前缀。
+2. todo.py 仅接受业务字段。写入前用窗口、轮次和调用编号登记独立操作编号。空回执表示待核实。事务内修改 todos、回读核对，并将结果写入 operations。任一步失败一同回滚。SQLite 锁冲突最多尝试三次。
+3. 如提交后进程退出，用同样的数据库、用户、窗口与场景运行 --retry-offline 或 --resume。相同编号和参数直接取回原结果。参数冲突拒绝。同轮新编号但相同参数返回 possible_duplicate，未再次写入。确需两条时请在下一轮明确添加。不同措辞的语义重复无法自动识别。
+4. --abandon offline 或 --abandon live 会停止对应的未完成轮次，不撤销已提交的动作。预算耗尽或响应结构错误会结束该轮。外部服务的写入不受本地事务保护。
+
+可运行以下测试模拟提交前失败和提交后中断。
+
+```powershell
+python -X utf8 -m unittest -v test_session.PersistenceTests.test_receipt_failure_rolls_back_and_reuses_id
+python -X utf8 -m unittest -v test_session.PersistenceTests.test_crash_after_commit_before_checkpoint
+```
+
+## 上下文和边界
+
+context.py 每轮读取当前空间的已完成历史。优先保留系统提示、本轮消息与最近完整轮次，剩余空间放旧问答摘录。--budget 默认 16000，按消息序列化字符数近似计算，未计入工具定义。摘录可能丢失细节。若本轮自身超限，调高预算后恢复。待办状态以 list 查询为准。
+
+每轮默认最多 8 次模型请求和 12 次工具调用。仅支持一个进程顺序驱动同一窗口。工具来自可信的本地代码，不提供进程沙箱。回读验证只覆盖本地待办变更，未对自然语言意图或模型最终回答做通用验证。
