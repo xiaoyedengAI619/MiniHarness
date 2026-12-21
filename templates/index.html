@@ -28,6 +28,7 @@
 <header>
 <button id="menuButton" aria-label="切换对话列表"><svg><use href="#menu"/></svg></button>
 <select id="scene" aria-label="切换助手，开启新对话"><option value="device">设备助手</option><option value="shop">电商助手</option></select>
+<button id="memoryButton" aria-haspopup="dialog">记忆</button>
 <button id="tasks"><svg><use href="#check"/></svg>待办 <span id="count">0</span></button>
 </header>
 <section id="scroll">
@@ -72,4 +73,15 @@
 <footer>联网对话可能产生费用　·　天气数据来自 <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></footer>
 </main>
 <dialog id="drawer"><div class="heading">本次对话的待办<button id="close" aria-label="关闭">×</button></div><div id="list"></div></dialog>
+<dialog id="memory" aria-labelledby="memoryTitle">
+<div class="heading"><span id="memoryTitle">跨对话记忆</span><button id="memoryClose" aria-label="关闭记忆设置">×</button></div>
+<p>仅在这个浏览器的对话间共享。保存后，提问时会将以下资料发给模型。</p>
+<form id="memoryForm">
+<label>怎么称呼你<input id="nickname" autocomplete="off" maxlength="24" placeholder="留空即不保存昵称"></label>
+<label>回答风格<select id="style"><option value="">默认</option><option>简洁</option><option>详细</option><option>分步骤</option></select></label>
+<small>清空昵称、将风格改回默认再保存，即可删除记忆。原有聊天记录不变。</small>
+<div id="memoryError" role="alert"></div>
+<div class="toolbar"><button type="button" id="clearMemory">清空两项</button><button id="saveMemory">保存设置</button></div>
+</form>
+</dialog>
 </body></html>

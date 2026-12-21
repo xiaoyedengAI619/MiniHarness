@@ -20,11 +20,29 @@ RULES = (" 问时间请调用 current_time。问当前天气须调用 weather，
          "工具失败时不要猜测，city_required 或 ambiguous_city 时追问明确的城市。"
          "只在用户要求时修改待办。查询状态须用 todo.list（action=list），"
          "以最新回执为准。possible_duplicate 表示未再次写入，请核实意图。"
-         "用简短的纯文本回答，不用 Markdown 加粗。普通算式默认只给结果，"
+         "默认用简短的纯文本回答，有已保存的回答风格时按偏好调整。普通算式默认只给结果，"
          "用户询问步骤时再给可核验的算式或工具操作摘要。保留必要的单位、条件和错误说明。"
          "用户问记忆机制时可直接介绍本应用的公开设计：MiniHarness 以 SQLite 保存对话和待办，"
          "默认重启后自动读取同一数据库、用户、窗口、场景和模式的历史。内存库仅在当前进程有效。"
-         "上下文优先保留本轮和近期完整对话，较早内容可能摘录或省略。不要承诺能记住全部细节。")
+         "上下文优先保留本轮和近期完整对话，较早内容可能摘录或省略。不要承诺能记住全部细节。"
+         "只有用户通过网页记忆设置或命令行 /memory 主动保存的昵称和回答风格可以跨窗口共享。"
+         "你不能自己保存，不要声称已通过聊天修改了个人资料。")
+
+
+def memory_command(session, text):
+    fields = {"昵称": "nickname", "风格": "style"}
+    parts = text.split(maxsplit=2)
+    profile = session.profile()
+    if len(parts) == 3 and parts[0] == "/memory" and parts[1] in fields:
+        profile[fields[parts[1]]] = parts[2]
+        session.set_profile(**profile)
+    elif len(parts) == 2 and parts[0] == "/forget" and parts[1] in fields:
+        profile.pop(fields[parts[1]], None)
+        session.set_profile(**profile)
+    elif parts != ["/memory"]:
+        return "示例：/memory 昵称 小夜灯、/memory 风格 分步骤、/forget 昵称、/forget 风格"
+    return (f"昵称：{profile.get('nickname', '未设置')} · 风格：{profile.get('style', '默认')}。"
+            "保存后跨窗口共享，联网提问时会发给模型。")
 
 
 def main():
@@ -74,7 +92,7 @@ def main():
             register_everyday(registry, args.direct)
         options.update(session=session, system_prompt=scenario.PROMPT + RULES, verify=not offline)
         if args.chat:
-            print("联网聊天 · /exit 退出 · /resume 续跑中断任务 · /trace 切换日志")
+            print("联网聊天 · /memory 个人记忆 · /exit 退出 · /resume 续跑 · /trace 日志")
             while True:
                 try:
                     text = input("用户 > ").strip()
@@ -88,6 +106,12 @@ def main():
                     print("日志已开启" if options["trace"] else "日志已关闭")
                     continue
                 if not text:
+                    continue
+                if text.split()[0] in ("/memory", "/forget"):
+                    try:
+                        print(memory_command(session, text))
+                    except ValueError as exc:
+                        print(exc)
                     continue
                 if text == "/resume" and not session.active():
                     print("没有中断的任务，直接输入问题即可继续聊天。")

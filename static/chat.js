@@ -150,6 +150,52 @@ $("new").onclick = () => select(makeChat(chat.scene));
 $("scene").onchange = e => select(makeChat(e.target.value));
 $("tasks").onclick = () => $("drawer").showModal();
 $("close").onclick = () => $("drawer").close();
+$("memoryClose").onclick = () => $("memory").close();
+$("clearMemory").onclick = () => {
+  $("nickname").value = "";
+  $("style").value = "";
+};
+
+async function editMemory(action) {
+  const saving = action === "save";
+  const data = {action};
+  if (saving) {
+    data.nickname = $("nickname").value;
+    data.style = $("style").value;
+  }
+  $("memoryError").textContent = "";
+  $("saveMemory").disabled = true;
+  $("memoryForm").hidden = !saving;
+  try {
+    const response = await fetch("/api/memory", {method:"POST",
+      headers:{"Content-Type":"application/json"}, body:JSON.stringify(data)});
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error || "无法读取记忆");
+    $("nickname").value = result.profile.nickname || "";
+    $("style").value = result.profile.style || "";
+    if (saving) {
+      $("memory").close();
+      $("notice").textContent = Object.keys(result.profile).length ? "记忆已更新" : "跨对话记忆已清空";
+    }
+  } catch (error) {
+    if (saving) $("memoryError").textContent = error.message;
+    else {
+      $("memory").close();
+      $("notice").textContent = "无法读取记忆，请允许本地 Cookie 后刷新。";
+    }
+  } finally {
+    $("memoryForm").hidden = false;
+    $("saveMemory").disabled = false;
+  }
+}
+$("memoryButton").onclick = () => {
+  $("memory").showModal();
+  editMemory("load");
+};
+$("memoryForm").onsubmit = e => {
+  e.preventDefault();
+  editMemory("save");
+};
 $("menuButton").onclick = () => menu(true);
 $("shade").onclick = () => menu(false);
 $("resume").onclick = () => request("resume");

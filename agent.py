@@ -88,7 +88,8 @@ def run_turn(text, model, *, registry: ToolRegistry, system_prompt: str,
             continue
 
         try:
-            context = build_context(system_prompt, history, messages, budget)
+            context = build_context(system_prompt, history, messages, budget,
+                                    profile=session.profile() if session else None)
         except ValueError as exc:
             raise AgentError(str(exc)) from exc
         steps += 1
