@@ -1,32 +1,16 @@
 import argparse
 import json
 import sqlite3
+import sys
 from contextlib import closing
 
 from agent import AgentError, run_turn
 from everyday import register_everyday
 from llm import make_live_model
-from scenarios import shop, device
+from scenarios.config import RULES, SCENARIOS
 from session import Session
 from todo import register_todo
 from tutorial import scenario_tutorial
-
-SCENARIOS = {"shop": shop, "device": device}
-RULES = (" 问时间请调用 current_time。问当前天气须调用 weather，未指定城市时先问城市，"
-         "不要推断用户位置。仅当本窗口上一轮用户明确问天气且助手刚追问城市，才把城市名当作天气补充。"
-         "否则单独收到地名先问用户想了解什么，不要声称曾经问过城市。"
-         "weather_intent_required 时请澄清意图，不调用其他工具代替，不猜天气。"
-         "城市用本条消息中的原名，不含街道。天气结果注明城市、当地时间和 Open-Meteo 来源。"
-         "工具失败时不要猜测，city_required 或 ambiguous_city 时追问明确的城市。"
-         "只在用户要求时修改待办。查询状态须用 todo.list（action=list），"
-         "以最新回执为准。possible_duplicate 表示未再次写入，请核实意图。"
-         "默认用简短的纯文本回答，有已保存的回答风格时按偏好调整。普通算式默认只给结果，"
-         "用户询问步骤时再给可核验的算式或工具操作摘要。保留必要的单位、条件和错误说明。"
-         "用户问记忆机制时可直接介绍本应用的公开设计：MiniHarness 以 SQLite 保存对话和待办，"
-         "默认重启后自动读取同一数据库、用户、窗口、场景和模式的历史。内存库仅在当前进程有效。"
-         "上下文优先保留本轮和近期完整对话，较早内容可能摘录或省略。不要承诺能记住全部细节。"
-         "只有用户通过网页记忆设置或命令行 /memory 主动保存的昵称和回答风格可以跨窗口共享。"
-         "你不能自己保存，不要声称已通过聊天修改了个人资料。")
 
 
 def memory_command(session, text):
@@ -46,7 +30,11 @@ def memory_command(session, text):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="MiniHarness · 工具调用与持久会话")
+    if len(sys.argv) == 1:
+        from webapp import serve
+        return serve(direct=True)
+
+    parser = argparse.ArgumentParser(description="MiniHarness · 不带参数运行时自动打开本地网页")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--live", metavar="问题", help="真实模型，可能计费")
     mode.add_argument("--chat", action="store_true", help="真实模型交互模式，可能计费")

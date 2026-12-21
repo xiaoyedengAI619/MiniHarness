@@ -29,7 +29,7 @@ def make_live_model(*, direct=False):
     except ImportError:
         raise AgentError("请先运行 python -m pip install -r requirements.txt") from None
     if not key:
-        raise AgentError("未设置 DEEPSEEK_API_KEY。离线演示请运行 python main.py")
+        raise AgentError("未设置 DEEPSEEK_API_KEY。离线演示请运行 python main.py --scenario device")
     try:
         options = {}
         if direct:

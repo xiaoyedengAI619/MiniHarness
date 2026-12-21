@@ -4,6 +4,8 @@
 
 [五道架构题](ARCHITECTURE.md) · [AI 辅助记录](AI_USAGE.md) · [核心循环](agent.py) · [关键验收测试](test_acceptance.py)
 
+**直接打开网页**　安装下方依赖后，运行 `python main.py` 或在编辑器中直接运行 `main.py`。默认浏览器会打开 [本地聊天页](http://127.0.0.1:8765/)。首页无需密钥，联网聊天需先配置 `.env`。
+
 ## 快速验收（无需模型密钥）
 
 在项目目录用 Python 3.14 和 PowerShell 执行。建议在虚拟环境中安装依赖。
@@ -49,10 +51,10 @@ python -m venv .venv
 如果要使用真实模型，将 .env.example 复制为 .env 后只在 .env 填写自己的模型密钥。已有 .env 时请保留原文件。
 
 ```powershell
-python -X utf8 webapp.py --direct
+python -X utf8 main.py
 ```
 
-浏览器打开 [本地工作台](http://127.0.0.1:8765/)。需要使用系统代理时去掉 --direct。可通过 --port 和 --db 更换端口和数据库。这个本机单用户演示不提供登录或公网部署能力。服务按请求顺序执行，等待模型时其他请求会排队。Ctrl+C 停止服务。
+启动后请保留服务所在的终端，按 Ctrl+C 停止。默认端口已有 MiniHarness 服务时，重复运行会直接打开已有页面，沿用原服务的配置。无参数启动默认直连模型。需要使用环境代理时先停止原服务，再运行 `python webapp.py`。网页入口也支持 `--direct`、`--port`、`--db`，以及只启动服务的 `--no-browser`。默认数据库位于项目目录。这个本机单用户演示不提供登录或公网部署能力。服务按请求顺序执行，等待模型时其他请求会排队。
 
 新对话会获得独立的窗口号，切换助手也会开新对话。浏览器本地保存窗口号和标题，网页历史、待办和检查点写入 web.sqlite3，与 CLI 默认数据库分开。清除站点存储会丢失侧栏索引。展开回复下方的工具调用可查结果状态。点击快捷问题后仍可编辑，按 Enter 发送。
 
@@ -113,7 +115,7 @@ python -X utf8 main.py --scenario device --chat --window A --verbose
 
 ## 持久化演示
 
-不加模式选项的演示保持无状态。以下命令使用同一个本地数据库，每次启动都是一个新进程。模型响应由教学脚本提供，查询、计算和数据库写入实际执行。
+指定 `--scenario device` 或 `--scenario shop` 单独运行的演示保持无状态。以下命令使用同一个本地数据库，每次启动都是一个新进程。模型响应由教学脚本提供，查询、计算和数据库写入实际执行。
 
 ```powershell
 python -X utf8 main.py --offline "估算 A 并记待办" --scenario device --window a

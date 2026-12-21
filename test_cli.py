@@ -5,9 +5,34 @@ from unittest.mock import patch
 
 from main import main
 from scenarios.shop import demo_model
+from webapp import serve
 
 
 class ChatTests(unittest.TestCase):
+    def test_no_arguments_opens_web(self):
+        with patch("sys.argv", ["main.py"]), patch("webapp.serve") as serve:
+            main()
+        serve.assert_called_once_with(direct=True)
+
+    def test_explicit_scenario_keeps_offline_demo(self):
+        with patch("sys.argv", ["main.py", "--scenario", "device"]), redirect_stdout(io.StringIO()) as out:
+            main()
+        self.assertIn("离线演示", out.getvalue())
+
+    def test_reopen_existing_page_without_starting_server(self):
+        with (patch("webapp.already_running", return_value=True), patch("webapp.make_server") as server,
+              patch("webapp.webbrowser.open_new_tab") as open_tab, redirect_stdout(io.StringIO())):
+            serve()
+        server.assert_not_called()
+        open_tab.assert_called_once_with("http://127.0.0.1:8765/")
+
+    def test_no_browser_starts_only_server(self):
+        with (patch("webapp.make_server") as server, patch("webapp.Thread") as thread,
+              redirect_stdout(io.StringIO())):
+            serve(browser=False)
+        server.return_value.__enter__.return_value.serve_forever.assert_called_once()
+        thread.assert_not_called()
+
     def chat(self, *inputs, verbose=False):
         argv = ["main.py", "--chat", "--db", ":memory:"]
         if verbose:

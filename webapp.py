@@ -3,16 +3,21 @@ import argparse
 import json
 import re
 import sqlite3
+import webbrowser
 from contextlib import closing
+from pathlib import Path
+from threading import Thread
 from urllib.parse import urlsplit
 from uuid import uuid4
 
+import httpx
 from flask import Flask, abort, jsonify, make_response, render_template, request
+from werkzeug.serving import make_server
 
 from agent import AgentError, run_turn
 from everyday import register_everyday
 from llm import live_config, make_live_model
-from main import RULES, SCENARIOS
+from scenarios.config import RULES, SCENARIOS
 from session import Session
 from todo import register_todo
 
@@ -126,10 +131,45 @@ def create_app(db="web.sqlite3", direct=False, model=None):
     return app
 
 
+def already_running(url):
+    try:
+        response = httpx.get(url, trust_env=False, timeout=0.8)
+    except httpx.HTTPError:
+        return False
+    return response.status_code == 200 and "<title>MiniHarness · 对话工作台</title>" in response.text
+
+
+def open_page(url):
+    try:
+        if webbrowser.open_new_tab(url):
+            return
+    except (webbrowser.Error, OSError):
+        pass
+    print(f"请在浏览器中打开 {url}")
+
+
+def serve(*, direct=False, port=8765, db=None, browser=True):
+    host = "127.0.0.1"
+    url = f"http://{host}:{port}/"
+    if browser and db is None and port and already_running(url):
+        print(f"MiniHarness 已在运行，打开 {url}")
+        return open_page(url)
+
+    database = db if db is not None else Path(__file__).with_name("web.sqlite3")
+    # 先绑定本地端口，再启动浏览器，避免网页先于服务打开。
+    with make_server(host, port, create_app(database, direct)) as server:
+        url = f"http://{host}:{server.server_port}/"
+        print(f"MiniHarness 已启动 {url}  按 Ctrl+C 停止服务", flush=True)
+        if browser:
+            Thread(target=open_page, args=(url,), daemon=True).start()
+        server.serve_forever()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--direct", action="store_true")
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--db", default="web.sqlite3")
+    parser.add_argument("--db")
+    parser.add_argument("--no-browser", action="store_true", help="启动服务但不打开浏览器")
     args = parser.parse_args()
-    create_app(args.db, args.direct).run(host="127.0.0.1", port=args.port, threaded=False, debug=False)
+    serve(direct=args.direct, port=args.port, db=args.db, browser=not args.no_browser)
