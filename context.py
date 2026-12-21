@@ -28,6 +28,37 @@ def cost(messages):
     return sum(len(json.dumps(m, ensure_ascii=False)) for m in messages)
 
 
+def summarize(older, available):
+    """给开场目标留一个短位置，再优先保留最近的结构化工具事实。"""
+    items = [{"初始目标": older[0][0]["content"][:100]}]
+
+    def render():
+        return {"role": "assistant", "content": "历史问答摘录（仅作参考，可能过时）" +
+                json.dumps(items, ensure_ascii=False)}
+
+    if cost([render()]) > available:
+        return []
+    # 新到旧，最多三组工具事实。超大的回执不挤占其他轮次。
+    for turn in reversed(older):
+        if len(items) >= 4:
+            break
+        if not any(m["role"] == "tool" for m in turn):
+            continue
+        entry = excerpt(turn)
+        if entry["历史结果"]:
+            items.append({"目标": entry["目标"], "历史结果": entry["历史结果"]})
+            if cost([render()]) > available:
+                items.pop()
+    for turn in reversed(older):
+        if any(m["role"] == "tool" for m in turn):
+            continue
+        items.append(excerpt(turn))
+        if cost([render()]) > available:
+            items.pop()
+            break
+    return [render()]
+
+
 def build_context(system_prompt, history, current, budget, *, profile=None):
     system = {"role": "system", "content": system_prompt}
     prefix = [system]
@@ -48,18 +79,11 @@ def build_context(system_prompt, history, current, budget, *, profile=None):
         start -= 1
     summary = []
     if start:
-        # 留出摘要空间，只从最近被省略的完整轮次提取片段。
-        while available < 300 and start < len(history) - 1:
+        # 优先保住最近一轮完整对话，旧消息只生成有界摘录。
+        reserve = min(1000, max(300, budget // 5))
+        while available < reserve and start < len(history) - 1:
             available += cost(history[start])
             start += 1
-        snippets = []
-        for turn in reversed(history[:start]):
-            pair = excerpt(turn)
-            candidate = {"role": "assistant", "content": "历史问答摘录（仅作参考，可能过时）" +
-                         json.dumps([pair, *snippets], ensure_ascii=False)}
-            if cost([candidate]) > available:
-                break
-            snippets.insert(0, pair)
-            summary = [candidate]
+        summary = summarize(history[:start], available)
     recent = [m for turn in history[start:] for m in turn]
     return [*prefix, *summary, *recent, *current]

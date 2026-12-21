@@ -37,6 +37,13 @@ def weather_requested(text, history=()):
                 re.fullmatch(r"[\w .·'\-]{2,48}[。！!]?", text.strip()))
 
 
+def visible_schemas(schemas, text, history):
+    """工具可见性与执行前检查放在同一个策略模块内。"""
+    if weather_requested(text, history):
+        return schemas
+    return [s for s in schemas if s["function"]["name"] != "weather"]
+
+
 def check_request(text, fn, history=()):
     try:
         args = json.loads(fn["arguments"], parse_int=Decimal, parse_float=Decimal)

@@ -4,7 +4,7 @@ from time import monotonic
 
 from context import build_context
 from tools import ToolRegistry
-from verify import check_request, checked_answer, weather_requested
+from verify import check_request, checked_answer, visible_schemas
 
 
 class AgentError(Exception):
@@ -97,8 +97,8 @@ def run_turn(text, model, *, registry: ToolRegistry, system_prompt: str,
         if trace:
             trace(f"[模型请求 {steps}] 当前消息数 {len(context)}")
         schemas = registry.schemas()
-        if verify and not weather_requested(messages[0]["content"], history):
-            schemas = [s for s in schemas if s["function"]["name"] != "weather"]
+        if verify:
+            schemas = visible_schemas(schemas, messages[0]["content"], history)
         reply = model(context, schemas)
         if not isinstance(reply, dict) or reply.get("role") != "assistant":
             stop("模型响应格式不正确")

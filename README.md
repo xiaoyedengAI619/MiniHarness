@@ -1,11 +1,54 @@
-# MiniHarness · 可切换场景的 Agent 循环
+# MiniHarness
+
+用 Python 从零实现的单 Agent 运行时。模型选择工具，程序校验请求、执行工具、保存检查点，并把结果按调用编号交回模型。设备和电商两个场景共用一个循环。项目未使用现成的 Agent 框架。
+
+[五道架构题](ARCHITECTURE.md) · [AI 辅助记录](AI_USAGE.md) · [核心循环](agent.py) · [关键验收测试](test_acceptance.py)
+
+## 快速验收（无需模型密钥）
+
+在项目目录用 Python 3.14 和 PowerShell 执行。建议在虚拟环境中安装依赖。
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -X utf8 main.py --scenario device --verbose
+.\.venv\Scripts\python.exe -X utf8 -m unittest -v test_acceptance
+.\.venv\Scripts\python.exe -X utf8 -m unittest
+```
+
+演示中设备 A 的可用能量为 24 Wh，平均功耗为 6 W，理论续航 4 小时。B 缺少功耗，助手追问。离线脚本模拟模型的选择，Python 实际执行工具。测试使用临时库或内存库，无需 .env，不读取已有聊天。
+
+| 验收场景 | 可观察的结果 |
+| --- | --- |
+| 窗口 A 计算并保存，换到 B，再回到 A | A 保存 391，B 为空，A 继续加 9 得 400，待办仍只有一条 |
+| 将 200 轮历史限制在 3,000 字符预算内 | 保留初始目标、基准值 391 和最后一轮，没有孤立工具回执 |
+| 最后一次请求要求写入 | 本轮停止，待办和操作表均无新增记录 |
+
+下文的 `python` 指安装了依赖的解释器。使用虚拟环境时可继续用 `.\.venv\Scripts\python.exe`。
+
+## 运行时如何工作
+
+```text
+用户输入 → 读取当前窗口 → 组装上下文 → 请求模型
+                             ↑           ├─ 最终回答 → 本轮完成
+                             │           └─ 工具请求 → 校验调用与剩余预算
+                             └─ 保存回执 ← 执行工具 ← 保存调用检查点
+```
+
+| 代码 | 职责 |
+| --- | --- |
+| [agent.py](agent.py) · [llm.py](llm.py) | 运行循环、响应解析、步数限制与恢复 |
+| [tools.py](tools.py) · [verify.py](verify.py) | 从注册表生成 Schema，执行前检查权限、参数和明确的意图约束 |
+| [session.py](session.py) · [context.py](context.py) | 保存 SQLite 快照和操作回执，在模型调用前控制输入长度 |
+| [todo.py](todo.py) · [everyday.py](everyday.py) · [scenarios](scenarios/) | 待办、时间、天气与本地模拟查询 |
+
+每次请求按顺序放入系统指令、可选个人资料、旧轮次摘录、近期完整对话和本轮消息。待办状态通过工具读取当前数据库。工具回执随本轮消息发送，操作记录仅用于防重和恢复。
 
 ## 本地网页
 
-在项目目录运行以下命令。将 .env.example 复制为 .env 后只在 .env 填写模型密钥。已有 .env 时请保留原文件。
+如果要使用真实模型，将 .env.example 复制为 .env 后只在 .env 填写自己的模型密钥。已有 .env 时请保留原文件。
 
 ```powershell
-python -m pip install -r requirements.txt
 python -X utf8 webapp.py --direct
 ```
 
@@ -39,22 +82,7 @@ python -X utf8 webapp.py --direct
 
 时间与天气工具只在联网模式注册。模型由 DeepSeek 提供，当前对话上下文会发给模型。天气查询将城市名交给 [Open-Meteo 地理编码](https://open-meteo.com/en/docs/geocoding-api)，再用城市坐标取得[当前天气](https://open-meteo.com/en/docs)。数据为模型估计值，按城市当地时间展示。示例使用[非商业免费接口](https://open-meteo.com/en/terms)，天气数据来源 Open-Meteo，地名来源 GeoNames。
 
-一个手写 Python 运行时，负责模型请求、工具调用校验、执行预算与消息配对。同一个 run_turn 支持订单助手和设备助手。离线演示用固定脚本模拟模型，工具由 Python 实际执行。
-
-## 运行
-
-开发环境为 Python 3.14。离线工具参数校验依赖 Pydantic 2。安装依赖后在项目根目录执行以下命令。
-
-```powershell
-python -m pip install -r requirements.txt
-python -X utf8 main.py --scenario device
-python -X utf8 main.py --scenario shop
-python -X utf8 -m unittest -v
-```
-
-设备 A 的示例能量为 24 Wh，平均功耗 6 W，忽略转换损耗时理论续航为 4 小时。设备 B 缺少功耗，程序追问后结束本轮。订单示例覆盖问候、计算、查单后算总额和订单不存在。
-
-默认隐藏执行日志。跟读时运行 `python -X utf8 main.py --scenario device --verbose`。在 --chat 中输入 /trace 可随时开关日志，不调用模型，也不写入会话。
+默认隐藏执行日志。切换到订单演示可运行 `python -X utf8 main.py --scenario shop --verbose`。在 --chat 中输入 /trace 可随时开关日志，不调用模型，也不写入会话。
 
 ## 跟读一次设备查询
 
@@ -76,6 +104,7 @@ python -X utf8 -m unittest -v
 
 ```powershell
 python -X utf8 main.py --scenario device --live "请估算设备 A 可以连续工作几小时。"
+python -X utf8 main.py --scenario device --chat --window A --verbose
 ```
 
 参考 [DeepSeek 工具调用文档](https://api-docs.deepseek.com/zh-cn/guides/tool_calls)。test_client.py 使用本地模拟 HTTP 检查 SDK 消息格式。默认沿用环境代理。如允许直连，可加 --direct，仅本次模型客户端忽略环境配置（包括代理和自定义 CA 环境变量），仍启用 TLS 证书验证。
@@ -117,7 +146,5 @@ python -X utf8 -m unittest -v test_session.PersistenceTests.test_crash_after_com
 context.py 每轮读取当前空间的已完成历史。优先保留系统提示、本轮消息与最近完整轮次，剩余空间放旧问答摘录和结构化的历史工具值（设备参数、订单号、单价、计算结果、待办编号）。--budget 默认 16000，按消息序列化字符数近似计算，未计入工具定义。摘录可能丢失细节。若本轮自身超限，可在命令行调高预算后恢复。待办状态以 list 查询为准。
 
 verify.py 在联网模式检查明确的二元算式、天气城市以及“完成 2”“取消 2”这类指令。纯二元算式会按原操作数复算返回值。校验不覆盖复杂自然语言或所有越权情况。llm.py 识别可选 reasoning_content 字段是否存在，不保存或展示原始推理。模型请求仍使用非思考模式。
-
-另见 [架构讨论稿](ARCHITECTURE.md) 与 [AI 辅助记录](AI_USAGE.md)。
 
 每轮默认最多 8 次模型请求和 12 次工具调用。仅支持一个进程顺序驱动同一窗口。工具来自可信的本地代码，不提供进程沙箱。回读验证只覆盖本地待办变更，未对自然语言意图或模型最终回答做通用验证。
