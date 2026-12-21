@@ -28,6 +28,7 @@ def main():
     parser.add_argument("--user", default="local")
     parser.add_argument("--window", default="default")
     parser.add_argument("--db", default="miniharness.sqlite3")
+    parser.add_argument("--direct", action="store_true", help="本次模型请求忽略环境代理，直连 DeepSeek")
     parser.add_argument("--steps", type=int, default=8)
     parser.add_argument("--budget", type=int, default=16000)
     args = parser.parse_args()
@@ -54,7 +55,7 @@ def main():
             return
         if offline:
             print("离线教学脚本 · 不调用大模型")
-        model = scenario_tutorial(args.scenario) if offline else make_live_model()
+        model = scenario_tutorial(args.scenario) if offline else make_live_model(direct=args.direct)
         register_todo(registry, session)
         options.update(session=session, system_prompt=scenario.PROMPT + RULES)
         if args.chat:

@@ -31,13 +31,15 @@ python -X utf8 -m unittest -v
 
 ## 可选的真实模型
 
-从进程环境读取 DEEPSEEK_API_KEY，可选 DEEPSEEK_MODEL。程序不会自动加载 .env。不要把密钥放到代码、聊天、提交历史或截图中。真实请求将发送问题和工具回执，可能产生费用，请只用虚构数据。
+联网模式从项目根目录的 .env 读取 DEEPSEEK_API_KEY 和可选的 DEEPSEEK_MODEL，同名非空进程环境变量优先。不要把密钥放到 .env.example、代码、聊天、提交历史或截图中。真实请求将发送问题和工具回执，可能产生费用，请只用虚构数据。
 
 ```powershell
 python -X utf8 main.py --scenario device --live "请估算设备 A 可以连续工作几小时。"
 ```
 
-参考 [DeepSeek 工具调用文档](https://api-docs.deepseek.com/zh-cn/guides/tool_calls)。test_client.py 使用本地模拟 HTTP 检查 SDK 消息格式。真实模型自主选择工具仍待联网验证。
+参考 [DeepSeek 工具调用文档](https://api-docs.deepseek.com/zh-cn/guides/tool_calls)。test_client.py 使用本地模拟 HTTP 检查 SDK 消息格式。默认沿用环境代理。如允许直连，可加 --direct，仅本次模型客户端忽略环境配置（包括代理和自定义 CA 环境变量），仍启用 TLS 证书验证。
+
+真实模型验收使用 deepseek-flash 和 SQLite 内存库。三轮对话共 8 次请求。模型先调用 search → calculator → todo.add，算出 4 小时并创建一条待办。追问时调用 todo.list，编号和状态与数据库一致。查询 B 后因缺少功耗而追问，未新增待办。设备参数来自本地模拟数据，模型响应可能随运行而变化。
 
 ## 持久化演示
 

@@ -1,23 +1,41 @@
 """真实模型适配器。"""
 import os
+from pathlib import Path
 
 from agent import AgentError
 
 
-def make_live_model():
-    key = os.getenv("DEEPSEEK_API_KEY")
-    if not key:
-        raise AgentError("未设置 DEEPSEEK_API_KEY。离线演示请运行 python main.py")
+def live_config():
+    from dotenv import dotenv_values
+
+    values = dotenv_values(Path(__file__).with_name(".env"), encoding="utf-8-sig", interpolate=False)
+    key = os.getenv("DEEPSEEK_API_KEY") or values.get("DEEPSEEK_API_KEY")
+    model = os.getenv("DEEPSEEK_MODEL") or values.get("DEEPSEEK_MODEL") or "deepseek-flash"
+    return key, model
+
+
+def make_live_model(*, direct=False):
     try:
+        key, model = live_config()
         from openai import APIError, OpenAI
     except ImportError:
         raise AgentError("请先运行 python -m pip install -r requirements.txt") from None
-    client = OpenAI(api_key=key, base_url="https://api.deepseek.com", timeout=30, max_retries=0)
+    if not key:
+        raise AgentError("未设置 DEEPSEEK_API_KEY。离线演示请运行 python main.py")
+    try:
+        options = {}
+        if direct:
+            from openai import DefaultHttpxClient
+            options["http_client"] = DefaultHttpxClient(trust_env=False)
+        client = OpenAI(api_key=key, base_url="https://api.deepseek.com", timeout=30,
+                        max_retries=0, **options)
+    except ImportError:
+        raise AgentError("代理依赖缺失，请安装 httpx[socks] 或在允许直连时使用 --direct") from None
 
     def call(messages, tools):
         try:
             response = client.chat.completions.create(
-                model=os.getenv("DEEPSEEK_MODEL") or "deepseek-flash",
+                model=model,
                 messages=messages, tools=tools, extra_body={"thinking": {"type": "disabled"}},
             )
         except APIError as exc:

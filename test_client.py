@@ -6,10 +6,22 @@ import unittest
 from unittest.mock import patch
 
 from test_support import run_shop
-from llm import make_live_model
+from llm import live_config, make_live_model
 
 
-@unittest.skipUnless(importlib.util.find_spec("openai"), "未安装可选 SDK")
+@unittest.skipUnless(importlib.util.find_spec("dotenv"), "未安装可选配置依赖")
+class ConfigTests(unittest.TestCase):
+    def test_local_config_and_environment_precedence(self):
+        fake = {"DEEPSEEK_API_KEY": "fixture", "DEEPSEEK_MODEL": "test-model"}
+        with patch("dotenv.dotenv_values", return_value=fake), patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(live_config(), ("fixture", "test-model"))
+            self.assertNotIn("DEEPSEEK_API_KEY", os.environ)
+            os.environ["DEEPSEEK_API_KEY"] = "from-env"
+            self.assertEqual(live_config(), ("from-env", "test-model"))
+
+
+@unittest.skipUnless(importlib.util.find_spec("openai") and importlib.util.find_spec("dotenv"),
+                     "未安装可选联网依赖")
 class ClientTests(unittest.TestCase):
     def test_round_trip(self):
         import httpx
@@ -38,7 +50,7 @@ class ClientTests(unittest.TestCase):
             })
 
         with httpx.Client(transport=httpx.MockTransport(respond)) as http:
-            with patch.dict(os.environ, {"DEEPSEEK_API_KEY": "offline-placeholder"}):
+            with patch("llm.live_config", return_value=("offline-placeholder", "deepseek-flash")):
                 with patch("openai.OpenAI", side_effect=lambda **kw: OpenAI(http_client=http, **kw)):
                     model = make_live_model()
                     self.assertEqual(run_shop("两件单价129元的商品一共多少钱？", model), "共 258 元")
