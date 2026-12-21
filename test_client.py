@@ -5,7 +5,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from agent import run_turn
+from test_support import run_shop
 from llm import make_live_model
 
 
@@ -41,7 +41,7 @@ class ClientTests(unittest.TestCase):
             with patch.dict(os.environ, {"DEEPSEEK_API_KEY": "offline-placeholder"}):
                 with patch("openai.OpenAI", side_effect=lambda **kw: OpenAI(http_client=http, **kw)):
                     model = make_live_model()
-                    self.assertEqual(run_turn("两件单价129元的商品一共多少钱？", model), "共 258 元")
+                    self.assertEqual(run_shop("两件单价129元的商品一共多少钱？", model), "共 258 元")
         self.assertEqual(len(requests), 2)
         self.assertEqual([t["function"]["name"] for t in requests[0]["tools"]], ["calculator", "search"])
         self.assertEqual(requests[0]["thinking"], {"type": "disabled"})

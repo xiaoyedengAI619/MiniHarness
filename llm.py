@@ -1,44 +1,7 @@
-"""两种模型共用 model(messages, tools) 接口。"""
-import json
+"""真实模型适配器。"""
 import os
 
 from agent import AgentError
-
-
-def request_tool(cid, name, **args):
-    return {"role": "assistant", "content": None, "tool_calls": [{
-        "id": cid, "type": "function",
-        "function": {"name": name, "arguments": json.dumps(args, ensure_ascii=False)},
-    }]}
-
-
-def demo_model(messages, tools):
-    """离线脚本只处理固定场景，第二步的算式取自查询结果。"""
-    last = messages[-1]
-    if last["role"] == "user":
-        question = last["content"]
-        if question == "你好":
-            return {"role": "assistant", "content": "你好！有什么可以帮你？"}
-        if question == "17 × 23":
-            return request_tool("c1", "calculator", op="mul", a=17, b=23)
-        if question in ("订单 123456 一共多少钱？", "订单 000000 一共多少钱？"):
-            return request_tool("s1", "search", kind="order", query=question.split()[1])
-        raise AgentError("离线模式只演示预设问题")
-
-    cid = last["tool_call_id"]
-    if cid != messages[-2]["tool_calls"][0]["id"]:
-        raise AgentError("演示回执编号不匹配")
-    result = json.loads(last["content"])
-    if not result["ok"]:
-        if cid == "s1" and result["error"] == "NOT_FOUND":
-            return {"role": "assistant", "content": "没有查到该订单，请核对订单号。"}
-        raise AgentError(result["error"])
-    data = result["data"]
-    if cid == "s1":
-        return request_tool("c2", "calculator", op="mul", a=data["unit_price"], b=data["quantity"])
-    value = data["value"]
-    answer = f"订单总额为 {value} 元。" if cid == "c2" else f"计算结果是 {value}。"
-    return {"role": "assistant", "content": answer}
 
 
 def make_live_model():

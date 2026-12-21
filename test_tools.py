@@ -2,19 +2,20 @@ import json
 import unittest
 from unittest.mock import patch
 
-from agent import run_turn
-from llm import demo_model
-from tools import ORDERS, REGISTRY, TOOLS, execute
+from test_support import run_shop
+from scenarios.shop import demo_model
+from scenarios.shop import ORDERS, Search, build_registry
+from tools import ToolRegistry
 
 
 def invoke(name, **args):
-    return execute({"name": name, "arguments": json.dumps(args)})
+    return build_registry().execute({"name": name, "arguments": json.dumps(args)})
 
 
 class ToolTests(unittest.TestCase):
     def test_schema_matches_registry(self):
-        functions = {t["function"]["name"]: t["function"]["parameters"] for t in TOOLS}
-        self.assertEqual(set(functions), set(REGISTRY))
+        functions = {t["function"]["name"]: t["function"]["parameters"] for t in build_registry().schemas()}
+        self.assertEqual(set(functions), {"calculator", "search"})
         self.assertEqual(functions["calculator"]["properties"]["a"]["type"], "number")
         for schema in functions.values():
             self.assertFalse(schema["additionalProperties"])
@@ -38,20 +39,20 @@ class ToolTests(unittest.TestCase):
 
     def test_order_uses_returned_values(self):
         question = "订单 123456 一共多少钱？"
-        self.assertEqual(run_turn(question, demo_model), "订单总额为 258 元。")
+        self.assertEqual(run_shop(question, demo_model), "订单总额为 258 元。")
         with patch.dict(ORDERS["123456"], unit_price=19, quantity=3):
-            self.assertEqual(run_turn(question, demo_model), "订单总额为 57 元。")
+            self.assertEqual(run_shop(question, demo_model), "订单总额为 57 元。")
 
     def test_missing_order_stops_before_calculation(self):
         trace = []
-        answer = run_turn("订单 000000 一共多少钱？", demo_model, trace=trace.append)
+        answer = run_shop("订单 000000 一共多少钱？", demo_model, trace=trace.append)
         self.assertIn("核对订单号", answer)
         self.assertNotIn("calculator", str(trace))
 
     def test_unexpected_error_does_not_leak_details(self):
         def broken(args):
             raise RuntimeError("private")
-        description, model, _ = REGISTRY["search"]
-        with patch.dict(REGISTRY, search=(description, model, broken)):
-            self.assertEqual(invoke("search", kind="order", query="123456"),
-                             {"ok": False, "error": "tool_failed"})
+        registry = ToolRegistry()
+        registry.register("search", "查询", Search, broken)
+        result = registry.execute({"name": "search", "arguments": '{"kind":"order","query":"123456"}'})
+        self.assertEqual(result, {"ok": False, "error": "tool_failed"})
