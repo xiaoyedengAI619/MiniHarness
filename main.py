@@ -4,6 +4,7 @@ import sqlite3
 from contextlib import closing
 
 from agent import AgentError, run_turn
+from everyday import register_everyday
 from llm import make_live_model
 from scenarios import shop, device
 from session import Session
@@ -11,8 +12,17 @@ from todo import register_todo
 from tutorial import scenario_tutorial
 
 SCENARIOS = {"shop": shop, "device": device}
-RULES = (" 只在用户要求时修改待办。查询状态须用 todo.list（action=list），"
-         "以最新回执为准。possible_duplicate 表示未再次写入，请核实意图。")
+RULES = (" 问时间请调用 current_time。问当前天气须调用 weather，未指定城市时先问城市，"
+         "不要推断用户位置。若刚追问城市，用户直接回答城市名，则查询该城市。"
+         "城市用本条消息中的原名，不含街道。天气结果注明城市、当地时间和 Open-Meteo 来源。"
+         "工具失败时不要猜测，city_required 或 ambiguous_city 时追问明确的城市。"
+         "只在用户要求时修改待办。查询状态须用 todo.list（action=list），"
+         "以最新回执为准。possible_duplicate 表示未再次写入，请核实意图。"
+         "用简短的纯文本回答，不用 Markdown 加粗。普通算式默认只给结果，"
+         "用户询问步骤时再给可核验的算式或工具操作摘要。保留必要的单位、条件和错误说明。"
+         "用户问记忆机制时可直接介绍本应用的公开设计：MiniHarness 以 SQLite 保存对话和待办，"
+         "默认重启后自动读取同一数据库、用户、窗口、场景和模式的历史。内存库仅在当前进程有效。"
+         "上下文优先保留本轮和近期完整对话，较早内容可能摘录或省略。不要承诺能记住全部细节。")
 
 
 def main():
@@ -29,13 +39,14 @@ def main():
     parser.add_argument("--window", default="default")
     parser.add_argument("--db", default="miniharness.sqlite3")
     parser.add_argument("--direct", action="store_true", help="本次模型请求忽略环境代理，直连 DeepSeek")
+    parser.add_argument("--verbose", action="store_true", help="显示模型请求和工具执行日志")
     parser.add_argument("--steps", type=int, default=8)
     parser.add_argument("--budget", type=int, default=16000)
     args = parser.parse_args()
     scenario = SCENARIOS[args.scenario]
     registry = scenario.build_registry()
     options = dict(registry=registry, system_prompt=scenario.PROMPT, max_steps=args.steps,
-                   budget=args.budget, trace=print)
+                   budget=args.budget, trace=print if args.verbose else None)
     if not (args.live is not None or args.chat or args.resume or args.offline is not None
             or args.retry_offline or args.abandon):
         print("离线演示 · 模型响应为预设，查询和计算由 Python 执行")
@@ -57,18 +68,34 @@ def main():
             print("离线教学脚本 · 不调用大模型")
         model = scenario_tutorial(args.scenario) if offline else make_live_model(direct=args.direct)
         register_todo(registry, session)
-        options.update(session=session, system_prompt=scenario.PROMPT + RULES)
+        if not offline:
+            register_everyday(registry, args.direct)
+        options.update(session=session, system_prompt=scenario.PROMPT + RULES, verify=not offline)
         if args.chat:
-            print("真实模型模式，输入 /exit 退出，/resume 恢复本窗口。")
+            print("联网聊天 · /exit 退出 · /resume 续跑中断任务 · /trace 切换日志")
             while True:
                 try:
                     text = input("用户 > ").strip()
-                except EOFError:
+                except (EOFError, KeyboardInterrupt):
+                    print()
                     return
                 if text == "/exit":
                     return
-                if text:
+                if text == "/trace":
+                    options["trace"] = print if options["trace"] is None else None
+                    print("日志已开启" if options["trace"] else "日志已关闭")
+                    continue
+                if not text:
+                    continue
+                if text == "/resume" and not session.active():
+                    print("没有中断的任务，直接输入问题即可继续聊天。")
+                    continue
+                try:
                     print("助手 >", run_turn(None if text == "/resume" else text, model, **options))
+                except AgentError as exc:
+                    print(f"本轮停止：{exc}")
+                    if session.active():
+                        print("输入 /resume 续跑，或 /exit 退出。")
         else:
             text = args.offline if offline else args.live
             print("助手 >", run_turn(text, model, **options))
@@ -77,5 +104,7 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except KeyboardInterrupt:
+        print("\n已中断。持久化会话可重启后用 /resume 续跑未完成任务。")
     except (AgentError, sqlite3.Error, ValueError) as exc:
         raise SystemExit(f"本轮停止：{exc}。若有中断，先核实待办状态，再恢复原轮次。")

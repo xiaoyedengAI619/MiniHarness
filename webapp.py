@@ -1,0 +1,111 @@
+"""仅在本机使用的单用户页面。CLI 与网页复用会话、模型和执行循环。"""
+import argparse
+import json
+import re
+import sqlite3
+from contextlib import closing
+from urllib.parse import urlsplit
+
+from flask import Flask, abort, jsonify, render_template, request
+
+from agent import AgentError, run_turn
+from everyday import register_everyday
+from llm import live_config, make_live_model
+from main import RULES, SCENARIOS
+from session import Session
+from todo import register_todo
+
+
+def public_messages(turns):
+    """只向前端提供用户问题、最终答复和精简的执行记录。"""
+    result = []
+    for turn in turns:
+        steps = []
+        for msg in turn:
+            if msg["role"] == "assistant":
+                for call in msg.get("tool_calls") or []:
+                    steps.append({"name": call["function"]["name"]})
+            if msg["role"] == "tool":
+                item = json.loads(msg["content"])
+                index = next(i for i, step in enumerate(steps) if "ok" not in step)
+                steps[index]["ok"] = item["ok"]
+        result.append(dict(question=turn[0]["content"], answer=turn[-1]["content"], steps=steps))
+    return result
+
+
+def create_app(db="web.sqlite3", direct=False, model=None):
+    app = Flask(__name__)
+    app.config.update(TRUSTED_HOSTS=["127.0.0.1", "localhost"], MAX_CONTENT_LENGTH=32768)
+
+    @app.before_request
+    def local_only():
+        origin = request.headers.get("Origin")
+        if origin and urlsplit(origin).netloc != request.host:
+            abort(403)
+        if request.method == "POST" and not request.is_json:
+            abort(415)
+
+    @app.after_request
+    def headers(response):
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'"
+        return response
+
+    @app.get("/")
+    def index():
+        key, name = live_config()
+        return render_template("index.html", configured=bool(key), model=name)
+
+    @app.post("/api")
+    def api():
+        nonlocal model
+        data = request.get_json()
+        if not isinstance(data, dict):
+            abort(400)
+        window, scene = data.get("window"), data.get("scene")
+        if not isinstance(window, str) or not re.fullmatch("[a-zA-Z0-9_-]{1,64}", window):
+            abort(400)
+        if not isinstance(scene, str) or scene not in SCENARIOS:
+            abort(400)
+        action = data.get("action")
+        if action not in ("load", "send", "resume", "stop"):
+            abort(400)
+        text = data.get("text")
+        if action == "send" and (not isinstance(text, str) or not 0 < len(text.strip()) <= 4000):
+            abort(400)
+        with closing(Session(db, "web", window, "live:" + scene)) as session:
+            error = None
+            if action == "stop":
+                row = session.active()
+                if row:
+                    session.save(row["id"], json.loads(row["messages"]), row["steps"], "stopped")
+            if action in ("send", "resume"):
+                scenario = SCENARIOS[scene]
+                registry = scenario.build_registry()
+                register_todo(registry, session)
+                register_everyday(registry, direct)
+                try:
+                    if model is None:
+                        model = make_live_model(direct=direct)
+                    run_turn(text.strip() if action == "send" else None, model,
+                             system_prompt=scenario.PROMPT + RULES, registry=registry,
+                             session=session, verify=True)
+                except AgentError as exc:
+                    error = str(exc)
+                except (sqlite3.Error, ValueError):
+                    error = "未能确认保存结果，请先核对待办。"
+            row = session.active()
+            return jsonify(messages=public_messages(session.history()), todos=session.todos(),
+                           active=json.loads(row["messages"])[0]["content"] if row else None,
+                           error=error)
+
+    return app
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--direct", action="store_true")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--db", default="web.sqlite3")
+    args = parser.parse_args()
+    create_app(args.db, args.direct).run(host="127.0.0.1", port=args.port, threaded=False, debug=False)

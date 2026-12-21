@@ -5,6 +5,14 @@ from pathlib import Path
 from agent import AgentError
 
 
+def parse_message(message):
+    """兼容可选字段。只标记提供方是否返回该字段，不保存或传递原始推理。"""
+    reply = message.model_dump(exclude_none=True, include={"role", "content", "tool_calls"})
+    if getattr(message, "reasoning_content", None):
+        reply["_has_reasoning"] = True
+    return reply
+
+
 def live_config():
     from dotenv import dotenv_values
 
@@ -42,6 +50,6 @@ def make_live_model(*, direct=False):
             raise AgentError(f"模型请求失败（{type(exc).__name__}），请检查网络、账户和配置") from None
         if not response.choices or response.choices[0].finish_reason not in ("stop", "tool_calls"):
             raise AgentError("模型没有返回完整响应")
-        return response.choices[0].message.model_dump(exclude_none=True, include={"role","content","tool_calls"})
+        return parse_message(response.choices[0].message)
 
     return call

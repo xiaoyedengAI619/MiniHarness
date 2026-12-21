@@ -4,6 +4,7 @@ from time import monotonic
 
 from context import build_context
 from tools import ToolRegistry
+from verify import check_request, checked_answer
 
 
 class AgentError(Exception):
@@ -33,7 +34,7 @@ def pending_calls(messages):
 
 
 def run_turn(text, model, *, registry: ToolRegistry, system_prompt: str,
-             max_steps=8, max_tools=12, trace=None, session=None, budget=16000):
+             max_steps=8, max_tools=12, trace=None, session=None, budget=16000, verify=False):
     """text=None 表示从当前窗口的持久检查点恢复。"""
     if max_steps < 1 or max_tools < 0:
         raise AgentError("模型请求上限必须为正，工具上限不能为负")
@@ -73,7 +74,9 @@ def run_turn(text, model, *, registry: ToolRegistry, system_prompt: str,
             for call in pending:
                 fn = call["function"]
                 started = monotonic()
-                result = registry.execute(fn, turn=turn, call=call["id"])
+                error = check_request(messages[0]["content"], fn) if verify else None
+                result = ({"ok": False, "error": error} if error
+                          else registry.execute(fn, turn=turn, call=call["id"]))
                 used += 1
                 messages.append({"role": "tool", "tool_call_id": call["id"],
                                  "content": json.dumps(result, ensure_ascii=False)})
@@ -95,11 +98,18 @@ def run_turn(text, model, *, registry: ToolRegistry, system_prompt: str,
         reply = model(context, registry.schemas())
         if not isinstance(reply, dict) or reply.get("role") != "assistant":
             stop("模型响应格式不正确")
+        if reply.get("_has_reasoning"):
+            reply = {k: v for k, v in reply.items() if k != "_has_reasoning"}
+            if trace:
+                trace("[模型响应] 含可选推理字段，已略去")
         calls = reply.get("tool_calls")
         if calls is None or calls == []:
             answer = reply.get("content")
             if not isinstance(answer, str) or not answer.strip():
                 stop("模型没有返回答案或工具调用")
+            if verify:
+                answer = checked_answer(messages[0]["content"], answer)
+                reply = dict(reply, content=answer)
             messages.append(reply)
             save("done")
             return answer.strip()

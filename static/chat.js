@@ -1,0 +1,179 @@
+const $ = id => document.getElementById(id);
+const main = document.querySelector("main");
+const storageKey = "mini-harness.chats";
+const chats = JSON.parse(localStorage.getItem(storageKey) || "[]");
+const makeChat = scene => ({window: crypto.randomUUID(), scene, title: "新对话"});
+let chat = chats[0] || makeChat("device");
+let busy = false;
+let active = false;
+const names = {search:"查询", calculator:"计算", todo:"待办", weather:"天气", current_time:"时间"};
+
+function element(tag, text, cls) {
+  const el = document.createElement(tag);
+  if (text !== undefined) el.textContent = text;
+  if (cls) el.className = cls;
+  return el;
+}
+
+function icon(id) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const use = document.createElementNS(svg.namespaceURI, "use");
+  use.setAttribute("href", "#" + id);
+  svg.append(use);
+  return svg;
+}
+
+function menu(show) {
+  document.querySelector("aside").classList.toggle("open", show);
+  $("shade").hidden = !show;
+}
+
+function navigation() {
+  $("history").replaceChildren();
+  for (const item of chats.includes(chat) ? chats : [chat, ...chats]) {
+    const button = element("button", undefined, item === chat ? "active" : "");
+    button.append(icon("bubble"), element("span", item.title));
+    button.title = item.title;
+    button.onclick = () => select(item);
+    $("history").append(button);
+  }
+  $("scene").value = chat.scene;
+  const device = chat.scene === "device";
+  $("intro").textContent = device ? "查设备、算续航，或记下接下来的任务。" : "查订单、算金额，或记下需要跟进的事。";
+  $("example").querySelector("span").textContent = device ? "设备续航" : "订单查询";
+  $("example").dataset.prompt = device ? "查询设备 A 并计算它的理论续航" : "查询订单 123456 的状态和总金额";
+}
+
+function message(mine, text, steps = []) {
+  const row = element("div", undefined, mine ? "row mine" : "row");
+  const body = element("div");
+  if (!mine) row.append(icon("mark"));
+  body.append(element("div", text, "message"));
+  if (steps.length) {
+    const details = element("details");
+    details.append(element("summary", "工具调用 · " + steps.length));
+    for (const step of steps) {
+      details.append(element("div", (names[step.name] || step.name) + (step.ok ? " · 成功" : " · 未完成")));
+    }
+    body.append(details);
+  }
+  row.append(body);
+  $("feed").append(row);
+}
+
+function layout() {
+  const empty = !$("feed").childElementCount;
+  main.classList.toggle("empty", empty);
+  $("welcome").hidden = !empty;
+  $("scroll").scrollTop = $("scroll").scrollHeight;
+}
+
+function render(data) {
+  $("feed").replaceChildren();
+  for (const turn of data.messages) {
+    message(true, turn.question);
+    message(false, turn.answer, turn.steps);
+  }
+  active = data.active !== null;
+  if (active) message(true, data.active);
+  $("recover").hidden = !active;
+  $("notice").textContent = data.error || "";
+  $("count").textContent = data.todos.filter(t => t.status === "pending").length;
+  $("list").replaceChildren();
+  if (!data.todos.length) $("list").append(element("div", "暂时没有待办，在对话中说“添加待办”即可创建。"));
+  for (const t of data.todos) {
+    const item = element("div", t.content);
+    item.append(element("small", "#" + t.id + " · " + ({pending:"待处理", done:"已完成", cancelled:"已取消"})[t.status]));
+    $("list").append(item);
+  }
+  layout();
+}
+
+function controls() {
+  for (const button of document.querySelectorAll("button:not(#close),select")) button.disabled = busy;
+  $("send").disabled = busy || active || !$("question").value.trim();
+  $("question").disabled = busy || active;
+}
+
+function remember(text) {
+  const index = chats.indexOf(chat);
+  if (index < 0) chat.title = text.slice(0, 32);
+  else chats.splice(index, 1);
+  chats.unshift(chat);
+  localStorage.setItem(storageKey, JSON.stringify(chats));
+}
+
+async function request(action, text) {
+  if (busy) return;
+  busy = true;
+  controls();
+  $("notice").textContent = "";
+  if (action === "send") {
+    // 打开长请求前保存窗口编号，刷新后仍可找回中断任务。
+    remember(text);
+    message(true, text);
+    $("question").value = "";
+    $("question").style.height = "";
+  }
+  if (action === "send" || action === "resume") message(false, "正在处理…");
+  layout();
+  try {
+    const response = await fetch("/api", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({window:chat.window, scene:chat.scene, action, text})});
+    if (!response.ok) throw Error("request");
+    const data = await response.json();
+    if (data.error && !data.active && text) $("question").value = text;
+    navigation();
+    render(data);
+  } catch {
+    $("notice").textContent = "连接中断，请刷新页面核实待办和任务状态。";
+    if (text) $("question").value = text;
+    if (action === "send" || action === "resume") $("feed").lastElementChild?.remove();
+    layout();
+  } finally {
+    busy = false;
+    controls();
+    if (action !== "load" && !active) $("question").focus();
+  }
+}
+
+function select(item) {
+  if (busy) return;
+  chat = item;
+  menu(false);
+  $("question").value = "";
+  navigation();
+  render({messages:[], todos:[], active:null});
+  request("load");
+}
+$("new").onclick = () => select(makeChat(chat.scene));
+$("scene").onchange = e => select(makeChat(e.target.value));
+$("tasks").onclick = () => $("drawer").showModal();
+$("close").onclick = () => $("drawer").close();
+$("menuButton").onclick = () => menu(true);
+$("shade").onclick = () => menu(false);
+$("resume").onclick = () => request("resume");
+$("stop").onclick = () => request("stop");
+$("composer").onsubmit = e => {
+  e.preventDefault();
+  if (!$("send").disabled) request("send", $("question").value.trim());
+};
+$("question").oninput = function () {
+  this.style.height = "auto";
+  this.style.height = this.scrollHeight + "px";
+  controls();
+};
+$("question").onkeydown = e => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    $("composer").requestSubmit();
+  }
+};
+for (const b of document.querySelectorAll("[data-prompt]")) {
+  b.onclick = () => {
+    $("question").value = b.dataset.prompt;
+    controls();
+    $("question").focus();
+  };
+}
+select(chat);

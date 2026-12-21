@@ -2,6 +2,28 @@
 import json
 
 
+def excerpt(turn):
+    """保留目标、关键工具事实和最终结论。省略易过时的天气、时间与待办列表。"""
+    facts = []
+    names = {}
+    for message in turn:
+        for call in message.get("tool_calls") or []:
+            names[call["id"]] = call["function"]["name"]
+        if message["role"] != "tool":
+            continue
+        name = names.get(message["tool_call_id"])
+        if name not in ("search", "calculator", "todo"):
+            continue
+        data = json.loads(message["content"]).get("data")
+        if isinstance(data, dict):
+            fields = {k: data[k] for k in ("device_id", "energy_wh", "power_w", "order_id",
+                                            "unit_price", "quantity", "value", "id") if k in data}
+            if fields:
+                facts.append({name: fields})
+    return {"目标": turn[0]["content"][:100], "历史结果": facts[:3],
+            "答复": turn[-1]["content"][:160]}
+
+
 def cost(messages):
     return sum(len(json.dumps(m, ensure_ascii=False)) for m in messages)
 
@@ -26,7 +48,7 @@ def build_context(system_prompt, history, current, budget):
             start += 1
         snippets = []
         for turn in reversed(history[:start]):
-            pair = [turn[0]["content"][:100], turn[-1]["content"][:160]]
+            pair = excerpt(turn)
             candidate = {"role": "assistant", "content": "历史问答摘录（仅作参考，可能过时）" +
                          json.dumps([pair, *snippets], ensure_ascii=False)}
             if cost([candidate]) > available:
