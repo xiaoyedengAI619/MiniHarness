@@ -6,13 +6,24 @@
 <script src="/static/chat.js" defer></script>
 </head>
 {% macro agent_buttons(id) %}
-<div id="{{ id }}" role="group" aria-label="切换助手">
+<div id="{{ id }}" role="group" aria-label="{{ '助手与对话记录' if id == 'agents' else '切换助手' }}">
 {% for key, name, description in [('device','设备助手','设备查询 · 续航估算'), ('shop','电商助手','订单查询 · 金额计算'), ('support','客服助手','退货咨询 · 短信预览')] %}
+{% if id == 'agents' %}<section class="agent-group" data-scene="{{ key }}">{% endif %}
 <button class="agent" value="{{ key }}" aria-pressed="{{ 'true' if key == 'device' else 'false' }}">
   <span class="badge"><svg aria-hidden="true"><use href="#agent-{{ key }}"/></svg></span>
   <span><strong>{{ name }}</strong><small>{{ description }}</small></span>
   <svg class="selected" aria-hidden="true" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="currentColor" stroke="none"/><path stroke="white" d="m6 10 3 3 5-6"/></svg>
 </button>
+{% if id == 'agents' %}
+<button class="history-toggle" aria-controls="history-{{ key }}" aria-expanded="false">
+  <svg class="arrow" aria-hidden="true"><use href="#chevron"/></svg>
+  <span class="mobile-name"><svg aria-hidden="true"><use href="#agent-{{ key }}"/></svg>{{ name }}</span>
+  <span class="desktop-label">对话记录</span>
+  <span class="history-count">0</span>
+</button>
+<nav id="history-{{ key }}" aria-label="{{ name }}的对话记录" hidden></nav>
+</section>
+{% endif %}
 {% endfor %}
 </div>
 {% endmacro %}
@@ -28,18 +39,16 @@
 {% include "agent_icons.html" %}
 </defs></svg>
 <div id="shade" hidden></div>
-<aside>
-<div class="brand"><svg><use href="#mark"/></svg>MiniHarness</div>
+<aside id="sidebar">
+<div class="brand"><svg><use href="#mark"/></svg>MiniHarness<button id="closeSidebar" aria-label="关闭对话列表">×</button></div>
 <button id="new"><svg><use href="#plus"/></svg>新对话</button>
-<div class="caption">切换助手</div>
+<div class="caption">助手与对话</div>
 {{ agent_buttons('agents') }}
-<div class="caption">最近对话</div>
-<nav id="history" aria-label="最近对话"></nav>
 <div class="profile"><span>我</span><div>本地工作区<small>会话保存在此电脑</small></div></div>
 </aside>
 <main>
 <header>
-<button id="menuButton" aria-label="切换对话列表"><svg><use href="#menu"/></svg></button>
+<button id="menuButton" aria-label="打开对话列表" aria-controls="sidebar" aria-expanded="false"><svg><use href="#menu"/></svg></button>
 <div id="currentAgent" aria-live="polite"><span class="badge"><svg aria-hidden="true"><use href="#agent-device"/></svg></span><strong>设备助手</strong></div>
 <button id="memoryButton" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#memoryIcon"/></svg>记忆</button>
 <button id="tasks"><svg><use href="#check"/></svg>待办 <span id="count">0</span></button>

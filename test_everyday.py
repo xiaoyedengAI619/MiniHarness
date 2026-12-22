@@ -144,6 +144,22 @@ class PageTests(unittest.TestCase):
                 for attrs, text in buttons:
                     self.assertIn(labels[attrs["value"]], "".join(text))
 
+    @patch("webapp.live_config", return_value=("", "fixture"))
+    def test_history_toggles_pair_with_desktop_navs(self, _):
+        parser = _AgentButtons()
+        parser.feed(self.client.get("/").get_data(as_text=True))
+        controls = {f"history-{role}" for role in ("device", "shop", "support")}
+        toggles = parser.toggles["agents"]
+        self.assertEqual(len(toggles), 3)
+        self.assertEqual({attrs.get("aria-controls") for attrs in toggles}, controls)
+        self.assertTrue(all(attrs.get("aria-expanded") == "false" for attrs in toggles))
+        self.assertEqual(len(parser.navs["agents"]), 3)
+        self.assertEqual(set(parser.navs["agents"]), controls)
+        self.assertEqual(parser.toggles["mobileAgents"], [])
+        self.assertEqual(parser.navs["mobileAgents"], [])
+        self.assertNotIn("history", parser.ids)
+        self.assertTrue(all(parser.ids.count(control) == 1 for control in controls))
+
     @patch("webapp.live_config", return_value=("private-test-secret", "test-model"))
     def test_page_and_reload(self, config):
         html = self.client.get("/").get_data(as_text=True)
@@ -168,15 +184,31 @@ class _AgentButtons(HTMLParser):
     def __init__(self):
         super().__init__()
         self.bars = {"agents": [], "mobileAgents": []}
-        self.bar = self.text = None
+        self.toggles = {"agents": [], "mobileAgents": []}
+        self.navs = {"agents": [], "mobileAgents": []}
+        self.ids = []
+        self.bar = self.bar_name = self.text = None
+        self.div_depth = self.bar_depth = 0
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
-        if tag == "div" and attrs.get("id") in self.bars:
-            self.bar = self.bars[attrs["id"]]
-        if tag == "button" and self.bar is not None and "agent" in attrs.get("class", "").split():
-            self.text = []
-            self.bar.append((attrs, self.text))
+        if tag == "div":
+            self.div_depth += 1
+            if attrs.get("id") in self.bars:
+                self.bar_name = attrs["id"]
+                self.bar = self.bars[self.bar_name]
+                self.bar_depth = self.div_depth
+        if "id" in attrs:
+            self.ids.append(attrs["id"])
+        if tag == "button" and self.bar is not None:
+            classes = attrs.get("class", "").split()
+            if "agent" in classes:
+                self.text = []
+                self.bar.append((attrs, self.text))
+            if "history-toggle" in classes:
+                self.toggles[self.bar_name].append(attrs)
+        if tag == "nav" and self.bar is not None:
+            self.navs[self.bar_name].append(attrs.get("id"))
 
     def handle_data(self, data):
         if self.text is not None:
@@ -186,4 +218,6 @@ class _AgentButtons(HTMLParser):
         if tag == "button":
             self.text = None
         elif tag == "div":
-            self.bar = None
+            if self.bar is not None and self.div_depth == self.bar_depth:
+                self.bar = self.bar_name = None
+            self.div_depth = max(0, self.div_depth - 1)

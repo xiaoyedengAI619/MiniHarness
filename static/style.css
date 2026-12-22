@@ -12,7 +12,7 @@ button:hover{background:#ecf1fc}
 button:disabled,select:disabled{opacity:.5;cursor:default}
 button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 button svg,nav svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
-aside{width:264px;flex:none;background:#f7f9fc;border-right:1px solid var(--border);display:flex;flex-direction:column;padding:22px 16px 18px;overflow:auto}
+aside{width:276px;flex:none;background:#f7f9fc;border-right:1px solid var(--border);display:flex;flex-direction:column;padding:22px 16px 18px}
 aside>*{flex-shrink:0}
 .brand,.profile,.toolbar,.heading,header,.model{display:flex;align-items:center;gap:10px}
 .brand{font-size:20px;font-weight:700;letter-spacing:-.7px;margin:0 7px 22px}
@@ -21,7 +21,11 @@ aside>*{flex-shrink:0}
 #new{height:44px;box-shadow:0 3px 7px #2854cd18}
 #new:hover,#send:hover{background:var(--deep)}
 .caption{font-size:13px;font-weight:600;letter-spacing:.5px;color:var(--muted);margin:24px 9px 9px}
-#agents{display:grid;gap:6px}
+#agents{flex:1 1 auto;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c7d1e2 transparent;margin:0 -10px;padding:0 10px 12px;scroll-padding:8px}
+.agent-group{margin-bottom:10px}
+.agent-group:last-child{margin-bottom:0}
+#agents .agent{width:100%}
+#closeSidebar,.mobile-name{display:none}
 #mobileAgents{display:none}
 .agent{justify-content:flex-start;text-align:left;gap:11px;border:1px solid transparent;padding:10px;border-radius:14px}
 .agent strong{display:block;font-weight:600}
@@ -34,12 +38,22 @@ aside>*{flex-shrink:0}
 .agent[aria-pressed=true] small{color:var(--deep)}
 .agent[aria-pressed=true] .selected{opacity:1}
 .agent[aria-pressed=true] .badge,#currentAgent .badge,.row>svg{color:white;background:var(--accent)}
-nav{flex:1;min-height:90px;overflow:auto}
-nav:empty:after{content:"发出消息后，对话将显示在这里";font-size:12px;padding:10px;color:var(--muted)}
-nav button svg{color:var(--accent)}
-nav button{width:100%;justify-content:start;font-size:14px;padding:11px;color:#475572;margin-bottom:3px}
+.history-toggle{width:100%;min-height:38px;justify-content:flex-start;gap:6px;font-size:13px;padding:5px 14px 5px 18px;color:var(--muted)}
+.history-toggle .arrow{width:17px;height:17px}
+.history-toggle[aria-expanded=true] .arrow{transform:rotate(90deg)}
+.history-toggle[aria-expanded=true]{color:var(--deep)}
+.history-count{font:600 12px/20px "Segoe UI",sans-serif;min-width:22px;padding:0 6px;border-radius:7px;color:#53617b;background:#e9eef6;margin-left:auto}
+.history-toggle[aria-expanded=true] .history-count{background:var(--soft);color:var(--deep)}
+nav{margin-left:26px;border-left:1px solid #d6deeb;padding-left:8px}
+nav small{padding:7px 10px 10px}
+nav button{width:100%;justify-content:flex-start;font-size:14px;min-height:38px;padding:7px 9px;color:#40516d;border-radius:9px}
+nav button svg{width:16px;height:16px;color:#71829e}
 nav span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-nav .active{background:var(--soft);color:var(--deep)}
+nav .active{background:var(--soft);color:var(--deep);font-weight:600}
+nav .active svg{color:var(--accent)}
+nav .more{font-size:13px;color:var(--deep);padding-left:33px}
+.agent-group button:hover:not([aria-pressed=true],.active,:disabled){background:var(--wash);color:var(--deep)}
+#agents[aria-busy=true] nav .active{cursor:progress}
 .profile{border-top:1px solid var(--border);padding:18px 6px 0;font-size:14px;font-weight:600}
 .profile span{width:35px;height:35px;background:#e4eafd;border-radius:50%;display:grid;place-items:center;color:#4662bc}
 small{display:block;color:var(--muted);font-size:12px;font-weight:400}
@@ -111,7 +125,7 @@ dialog::backdrop,#shade{background:#19244240}
 #memoryError{color:#ac5526;margin-top:8px;font-size:13px}
 #list>div{border-top:1px solid var(--border);margin-top:15px;padding:14px 0 2px;overflow-wrap:anywhere}
 @media(max-width:760px){
-aside{display:none;position:fixed;inset:0 auto 0 0;z-index:3}
+aside{display:none;position:fixed;inset:0 auto 0 0;z-index:3;width:min(324px,90%);padding-top:12px}
 aside.open{display:flex}
 #shade{position:fixed;inset:0;z-index:2}
 #menuButton{display:flex!important;padding:5px;width:44px}
@@ -124,7 +138,16 @@ header{height:58px;padding:0 12px 0 4px;gap:4px;border:none}
 #mobileAgents .agent[aria-pressed=true]{background:var(--accent);color:white}
 #mobileAgents .badge{width:auto;height:auto;background:none}
 #mobileAgents svg{width:19px;height:19px}
-#mobileAgents .selected,#mobileAgents small,aside #agents,aside #new+.caption{display:none}
+#mobileAgents .selected,#mobileAgents small,#agents .agent,.desktop-label{display:none}
+.brand{margin:0 0 12px 6px}
+#closeSidebar{display:flex;width:44px;height:44px;font-size:23px;margin-left:auto}
+.mobile-name{display:flex;align-items:center;gap:9px;color:var(--deep);font-size:15px;font-weight:600}
+.mobile-name svg{width:21px;height:21px}
+.history-toggle{min-height:48px;padding:6px 10px;gap:10px}
+.history-toggle .arrow{order:1}
+.agent-group:has(.agent[aria-pressed=true]) .history-toggle{background:var(--soft)}
+nav{margin:4px 0 0 20px}
+nav button{min-height:44px}
 #shortcuts{gap:6px}
 #shortcuts button{padding:7px 9px;font-size:13px;gap:4px;min-height:44px}
 #welcome{padding-bottom:14px}
@@ -139,9 +162,11 @@ footer{margin:8px 0}
 }
 @media(max-width:400px){#tasks{padding:6px;gap:4px}#memoryButton svg{display:none}#mobileAgents .agent{font-size:13px}}
 @media(prefers-reduced-motion:no-preference){
+  .history-toggle .arrow{transition:transform .16s ease}
   .agent,#new,#send{transition:background-color .16s,border-color .16s}
   #mobileAgents .agent{transition:none}
   .agent:active{transform:translateY(1px)}
 }
 @media(max-height:580px){.robot,footer{display:none}#welcome{padding:0 12px}h1{margin:0;font-size:20px}}
+@media(max-height:640px){.profile{display:none}aside{padding-block:8px}.brand{margin-bottom:8px}.caption{margin:10px 9px 5px}}
 @media(max-height:470px){#shortcuts,#intro{display:none}header{height:46px}#composer{padding:8px}#question{min-height:42px;max-height:68px}}

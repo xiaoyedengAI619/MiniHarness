@@ -3,10 +3,18 @@ const main = document.querySelector("main");
 const storageKey = "mini-harness.chats." + document.documentElement.dataset.sidebar;
 const chats = JSON.parse(localStorage.getItem(storageKey) || "[]");
 const makeChat = scene => ({window: crypto.randomUUID(), scene, title: "新对话"});
-let chat = chats[0] || makeChat("device");
+const selectedKey = storageKey + ".selected";
+const selected = sessionStorage.getItem(selectedKey);
+let chat = chats.find(item => item.window === selected) || chats[0] || makeChat("device");
 // 只在本页保留草稿。切换助手能回到原窗口，不把未发送的文字写入历史。
 const drafts = new Map();
 const lastChat = new Map();
+for (const item of chats) {
+  if (!lastChat.has(item.scene)) lastChat.set(item.scene, item);
+}
+const historyLimit = 5;
+const showAll = new Set();
+const groups = document.querySelectorAll(".agent-group");
 const agentButtons = document.querySelectorAll(".agent");
 const titles = Object.fromEntries([...agentButtons].map(b => [b.value, b.querySelector("strong").textContent]));
 let busy = false;
@@ -34,23 +42,72 @@ function icon(id) {
 }
 
 function menu(show) {
-  document.querySelector("aside").classList.toggle("open", show);
+  $("sidebar").classList.toggle("open", show);
+  main.inert = show;
   $("shade").hidden = !show;
   $("menuButton").setAttribute("aria-expanded", String(show));
+  if (show) $("history-" + chat.scene).parentElement.querySelector(".history-toggle").focus();
 }
 
-function navigation() {
-  $("history").replaceChildren();
-  for (const item of chats) {
+// 展开只影响本地显示，不切换窗口，也不请求模型。
+function expand(group, open) {
+  group.querySelector(".history-toggle").setAttribute("aria-expanded", String(open));
+  group.querySelector("nav").hidden = !open;
+  sessionStorage.setItem(storageKey + ".open." + group.dataset.scene, String(open));
+}
+
+for (const group of groups) {
+  const scene = group.dataset.scene;
+  const toggle = group.querySelector(".history-toggle");
+  const saved = sessionStorage.getItem(storageKey + ".open." + scene);
+  expand(group, saved === null ? scene === chat.scene : saved === "true");
+  toggle.onclick = () => {
+    const open = toggle.getAttribute("aria-expanded") !== "true";
+    expand(group, open);
+    if (open) group.querySelector("nav").firstElementChild?.scrollIntoView({block:"nearest"});
+  };
+}
+
+function renderHistory(group) {
+  const scene = group.dataset.scene;
+  const list = group.querySelector("nav");
+  const items = chats.filter(item => item.scene === scene);
+  const toggle = group.querySelector(".history-toggle");
+  toggle.querySelector(".history-count").textContent = items.length;
+  toggle.setAttribute("aria-label", titles[scene] + "对话记录，" + items.length + " 条");
+  list.replaceChildren();
+  if (!items.length) {
+    list.append(element("small", "发送第一条消息后，对话会出现在这里。"));
+    return;
+  }
+  const expanded = showAll.has(scene);
+  const visible = expanded ? items : items.slice(0, historyLimit);
+  for (const item of visible) {
     const button = element("button", undefined, item === chat ? "active" : "");
-    button.dataset.scene = item.scene;
-    button.append(icon("agent-" + item.scene), element("span", item.title));
+    button.append(icon("thread"), element("span", item.title));
     button.title = titles[item.scene] + " · " + item.title;
     button.setAttribute("aria-label", button.title);
     if (item === chat) button.setAttribute("aria-current", "true");
     button.onclick = () => select(item);
-    $("history").append(button);
+    list.append(button);
   }
+  if (items.length > historyLimit) {
+    const label = expanded ? "只看最近 " + historyLimit + " 条" : "展开其余 " + (items.length - historyLimit) + " 条";
+    const more = element("button", label, "more");
+    more.setAttribute("aria-expanded", String(expanded));
+    more.onclick = () => {
+      if (expanded) showAll.delete(scene);
+      else showAll.add(scene);
+      renderHistory(group);
+      const target = expanded ? list.lastElementChild : list.children[historyLimit];
+      target.focus();
+    };
+    list.append(more);
+  }
+}
+
+function navigation() {
+  for (const group of groups) renderHistory(group);
   const scene = scenes[chat.scene];
   document.body.dataset.scene = chat.scene;
   for (const button of agentButtons) button.setAttribute("aria-pressed", String(button.value === chat.scene));
@@ -112,7 +169,10 @@ function render(data) {
 }
 
 function controls() {
-  for (const button of document.querySelectorAll("button:not(#close),select")) button.disabled = busy;
+  $("agents").setAttribute("aria-busy", String(busy));
+  for (const button of document.querySelectorAll("button:not(#close,#closeSidebar,.history-toggle,#menuButton),select")) {
+    button.disabled = busy;
+  }
   $("send").disabled = busy || active || !$("question").value.trim();
   $("question").disabled = busy || active;
 }
@@ -123,12 +183,12 @@ function remember(text) {
   else chats.splice(index, 1);
   chats.unshift(chat);
   localStorage.setItem(storageKey, JSON.stringify(chats));
+  sessionStorage.setItem(selectedKey, chat.window);
+  renderHistory($("history-" + chat.scene).parentElement);
 }
 
 async function request(action, text) {
   if (busy) return;
-  busy = true;
-  controls();
   $("notice").textContent = "";
   if (action === "send") {
     // 打开长请求前保存窗口编号，刷新后仍可找回中断任务。
@@ -137,6 +197,8 @@ async function request(action, text) {
     $("question").value = "";
     $("question").style.height = "";
   }
+  busy = true;
+  controls();
   if (action === "send" || action === "resume") message(false, "正在处理…");
   layout();
   try {
@@ -145,7 +207,6 @@ async function request(action, text) {
     if (!response.ok) throw Error("request");
     const data = await response.json();
     if (data.error && !data.active && text) $("question").value = text;
-    navigation();
     render(data);
   } catch {
     $("notice").textContent = "请确认本地服务已启动、浏览器允许 Cookie，然后刷新页面核实任务状态。";
@@ -159,26 +220,38 @@ async function request(action, text) {
   }
 }
 
-function select(item) {
+function select(item, initial = false) {
   if (busy) return;
   const input = $("question");
   if (input.value) drafts.set(chat.window, input.value);
   else drafts.delete(chat.window);
   chat = item;
   lastChat.set(chat.scene, chat);
+  const list = $("history-" + chat.scene);
+  if (!initial) {
+    sessionStorage.setItem(selectedKey, chat.window);
+    expand(list.parentElement, true);
+  }
+  if (chats.filter(c => c.scene === chat.scene).indexOf(chat) >= historyLimit) showAll.add(chat.scene);
   menu(false);
   input.value = drafts.get(chat.window) || "";
   input.style.height = "";
   if (input.value) input.style.height = input.scrollHeight + "px";
   navigation();
   render({messages:[], todos:[], active:null});
-  request("load");
+  if (!list.hidden) list.querySelector(".active")?.scrollIntoView({block:"nearest"});
+  request("load").then(() => {
+    if (!initial && !main.inert && document.activeElement === document.body) input.focus({preventScroll:true});
+  });
 }
 $("new").onclick = () => select(makeChat(chat.scene));
 for (const button of agentButtons) {
   button.onclick = () => {
     const scene = button.value;
-    if (scene === chat.scene) return menu(false);
+    if (scene === chat.scene) {
+      expand($("history-" + scene).parentElement, true);
+      return menu(false);
+    }
     select(lastChat.get(scene) || makeChat(scene));
   };
 }
@@ -231,7 +304,10 @@ $("memoryForm").onsubmit = e => {
   editMemory("save");
 };
 $("menuButton").onclick = () => menu(true);
-$("shade").onclick = () => menu(false);
+$("closeSidebar").onclick = $("shade").onclick = () => {
+  menu(false);
+  $("menuButton").focus();
+};
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && !$("shade").hidden) {
     menu(false);
@@ -263,4 +339,4 @@ for (const b of document.querySelectorAll("[data-prompt]")) {
     $("question").focus();
   };
 }
-select(chat);
+select(chat, true);
