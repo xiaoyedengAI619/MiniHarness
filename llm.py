@@ -44,7 +44,8 @@ def make_live_model(*, direct=False):
         try:
             response = client.chat.completions.create(
                 model=model,
-                messages=messages, tools=tools, extra_body={"thinking": {"type": "disabled"}},
+                messages=messages, **({"tools": tools} if tools else {}),
+                extra_body={"thinking": {"type": "disabled"}},
             )
         except APITimeoutError:
             raise ModelTimeout("模型请求超时，请检查网络后恢复本轮") from None

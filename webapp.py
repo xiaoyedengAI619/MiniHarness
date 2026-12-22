@@ -15,7 +15,8 @@ import httpx
 from flask import Flask, abort, jsonify, make_response, render_template, request
 from werkzeug.serving import make_server
 
-from agent import AgentError, run_turn
+from agent import AgentError
+from planner import run_request
 from everyday import register_everyday
 from llm import live_config, make_live_model
 from scenarios.config import RULES, SCENARIOS
@@ -26,16 +27,15 @@ from todo import register_todo
 def public_messages(turns):
     """只向前端提供用户问题、最终答复和精简的执行记录。"""
     result = []
-    for turn in turns:
+    for turn, batches in turns:
         steps = []
-        for msg in turn:
-            if msg["role"] == "assistant":
+        for batch in batches:
+            names = {}
+            for msg in batch:
                 for call in msg.get("tool_calls") or []:
-                    steps.append({"name": call["function"]["name"]})
-            if msg["role"] == "tool":
-                item = json.loads(msg["content"])
-                index = next(i for i, step in enumerate(steps) if "ok" not in step)
-                steps[index]["ok"] = item["ok"]
+                    names[call["id"]] = call["function"]["name"]
+                if msg["role"] == "tool":
+                    steps.append({"name": names[msg["tool_call_id"]], "ok": json.loads(msg["content"])["ok"]})
         result.append(dict(question=turn[0]["content"], answer=turn[-1]["content"], steps=steps))
     return result
 
@@ -123,15 +123,15 @@ def create_app(db="web.sqlite3", direct=False, model=None):
                 try:
                     if model is None:
                         model = make_live_model(direct=direct)
-                    run_turn(text.strip() if action == "send" else None, model,
-                             system_prompt=scenario.PROMPT + RULES, registry=registry,
-                             session=session, verify=True)
+                    run_request(text.strip() if action == "send" else None, model,
+                                system_prompt=scenario.PROMPT + RULES, registry=registry,
+                                session=session, verify=True)
                 except AgentError as exc:
                     error = str(exc)
                 except (sqlite3.Error, ValueError):
                     error = "未能确认保存结果，请先核对待办。"
             row = session.active()
-            return jsonify(messages=public_messages(session.history()), todos=session.todos(),
+            return jsonify(messages=public_messages(session.display_turns()), todos=session.todos(),
                            active=json.loads(row["messages"])[0]["content"] if row else None,
                            error=error)
 

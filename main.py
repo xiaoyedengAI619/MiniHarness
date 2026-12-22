@@ -7,6 +7,7 @@ from contextlib import closing
 from agent import AgentError, run_turn
 from everyday import register_everyday
 from llm import make_live_model
+from planner import run_request
 from scenarios.config import RULES, SCENARIOS
 from session import Session
 from todo import register_todo
@@ -80,7 +81,7 @@ def main():
             register_everyday(registry, args.direct)
         options.update(session=session, system_prompt=scenario.PROMPT + RULES, verify=not offline)
         if args.chat:
-            print("联网聊天 · /memory 个人记忆 · /exit 退出 · /resume 续跑 · /trace 日志")
+            print("联网聊天 · /plan 分步任务 · /memory 个人记忆 · /exit 退出 · /resume 续跑 · /trace 日志")
             while True:
                 try:
                     text = input("用户 > ").strip()
@@ -105,14 +106,14 @@ def main():
                     print("没有中断的任务，直接输入问题即可继续聊天。")
                     continue
                 try:
-                    print("助手 >", run_turn(None if text == "/resume" else text, model, **options))
+                    print("助手 >", run_request(None if text == "/resume" else text, model, **options))
                 except AgentError as exc:
                     print(f"本轮停止：{exc}")
                     if session.active():
                         print("输入 /resume 续跑，或 /exit 退出。")
         else:
             text = args.offline if offline else args.live
-            print("助手 >", run_turn(text, model, **options))
+            print("助手 >", run_request(text, model, **options))
 
 
 if __name__ == "__main__":

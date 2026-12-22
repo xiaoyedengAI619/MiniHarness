@@ -60,9 +60,18 @@ def run_turn(text, model, *, registry: ToolRegistry, system_prompt: str,
     else:
         raise AgentError("恢复需要指定会话")
 
+    return drive(model, registry=registry, system_prompt=system_prompt, messages=messages,
+                 intent=messages[0]["content"], history=history, steps=steps, turn=turn,
+                 checkpoint=session.save if session else None, profile=session.profile() if session else None,
+                 max_steps=max_steps, max_tools=max_tools, trace=trace, budget=budget, verify=verify)
+
+
+def drive(model, *, registry, system_prompt, messages, intent, history, steps, turn, checkpoint,
+          profile, max_steps, max_tools, trace, budget, verify, call_prefix="", guard=check_request):
+    """普通轮次和计划子任务共用这个循环。intent 始终来自用户原话。"""
     def save(state="active"):
-        if session:
-            session.save(turn, messages, steps, state)
+        if checkpoint:
+            checkpoint(turn, messages, steps, state)
 
     def stop(reason):
         save("stopped")
@@ -85,9 +94,9 @@ def run_turn(text, model, *, registry: ToolRegistry, system_prompt: str,
                 if key in failures:
                     result = {"ok": False, "error": failures[key], "reused": True}
                 else:
-                    error = check_request(messages[0]["content"], fn, history) if verify else None
+                    error = guard(intent, fn, history) if verify else None
                     result = ({"ok": False, "error": error} if error
-                              else registry.execute(fn, turn=turn, call=call["id"]))
+                              else registry.execute(fn, turn=turn, call=call_prefix + call["id"]))
                     remember_failure(failures, key, result)
                 used += 1
                 messages.append({"role": "tool", "tool_call_id": call["id"],
@@ -105,8 +114,7 @@ def run_turn(text, model, *, registry: ToolRegistry, system_prompt: str,
         if repeated_batch(messages):
             stop("本批全部重复了之前的错误，已停止。请核对已完成的操作，再调整输入。")
         try:
-            context = build_context(system_prompt, history, messages, budget,
-                                    profile=session.profile() if session else None)
+            context = build_context(system_prompt, history, messages, budget, profile=profile)
         except ValueError as exc:
             raise AgentError(str(exc)) from exc
         steps += 1
@@ -115,7 +123,7 @@ def run_turn(text, model, *, registry: ToolRegistry, system_prompt: str,
             trace(f"[模型请求 {steps}] 当前消息数 {len(context)}")
         schemas = registry.schemas()
         if verify:
-            schemas = visible_schemas(schemas, messages[0]["content"], history)
+            schemas = visible_schemas(schemas, intent, history)
         try:
             reply = model(context, schemas)
         except ModelTimeout:
@@ -138,8 +146,8 @@ def run_turn(text, model, *, registry: ToolRegistry, system_prompt: str,
             answer = reply.get("content")
             if not isinstance(answer, str) or not answer.strip():
                 stop("模型没有返回答案或工具调用")
-            if verify:
-                answer = checked_answer(messages[0]["content"], answer)
+            if verify and not call_prefix:
+                answer = checked_answer(intent, answer)
                 reply = dict(reply, content=answer)
             messages.append(reply)
             save("done")

@@ -59,7 +59,7 @@
 <div id="notice" role="status"></div>
 <div id="recover" hidden>上一轮未完成 <button id="resume">继续执行</button><button id="stop">结束该轮</button></div>
 <form id="composer">
-<textarea id="question" aria-label="输入消息" placeholder="输入消息，Shift + Enter 换行" maxlength="4000" rows="2"></textarea>
+<textarea id="question" aria-label="输入消息" placeholder="输入消息，或用 /plan 空格加任务分步执行" maxlength="4000" rows="2"></textarea>
 <div class="toolbar"><span class="model"><i class="{{ 'ready' if configured else '' }}"></i>{{ model if configured else '未配置模型密钥' }}</span>
 <button id="send" aria-label="发送" disabled><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></div>
 </form>

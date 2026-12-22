@@ -29,6 +29,8 @@ class Session:
                 steps INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'active');
             CREATE UNIQUE INDEX IF NOT EXISTS active_turn ON turns(scope) WHERE state='active';
             CREATE INDEX IF NOT EXISTS history ON turns(scope,state);
+            CREATE TABLE IF NOT EXISTS plans(
+                turn TEXT PRIMARY KEY REFERENCES turns(id), snapshot TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS todos(
                 id INTEGER PRIMARY KEY, scope TEXT NOT NULL, content TEXT NOT NULL,
                 status TEXT NOT NULL DEFAULT 'pending', updated_at TEXT DEFAULT CURRENT_TIMESTAMP);
@@ -77,13 +79,32 @@ class Session:
                                (self.scope,))
         return [json.loads(row[0]) for row in rows]
 
-    def save(self, turn, messages, steps, state="active"):
+    def display_turns(self):
+        """网页可以展开实际工具记录。后续模型请求仍只读 history()。"""
+        rows = self.db.execute(
+            "SELECT t.messages,p.snapshot FROM turns t LEFT JOIN plans p ON p.turn=t.id "
+            "WHERE t.scope=? AND t.state='done' ORDER BY t.rowid", (self.scope,))
+        for messages, snapshot in rows:
+            turn = json.loads(messages)
+            batches = [t["messages"] for t in json.loads(snapshot)["tasks"]] if snapshot else [turn]
+            yield turn, batches
+
+    def load_plan(self, turn):
+        row = self.db.execute("SELECT snapshot FROM plans JOIN turns ON turns.id=plans.turn "
+                              "WHERE turns.scope=? AND turns.id=?", (self.scope, turn)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def save(self, turn, messages, steps, state="active", *, plan=None):
         with self.db:
             changed = self.db.execute(
                 "UPDATE turns SET messages=?,steps=?,state=? WHERE scope=? AND id=? AND state='active'",
                 (encode(messages), steps, state, self.scope, turn))
             if changed.rowcount != 1:
                 raise ValueError("当前轮次已失效")
+            if plan is not None:
+                self.db.execute("INSERT INTO plans(turn,snapshot) VALUES(?,?) "
+                                "ON CONFLICT(turn) DO UPDATE SET snapshot=excluded.snapshot",
+                                (turn, encode(plan)))
 
     def todos(self):
         rows = self.db.execute("SELECT id,content,status FROM todos WHERE scope=? ORDER BY id",
