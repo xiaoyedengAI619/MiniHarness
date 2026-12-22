@@ -1,14 +1,19 @@
 """运行时只负责循环和校验。选择工具的是模型，执行工具的是 Python。"""
 import json
-from time import monotonic
+from time import monotonic, sleep
 
 from context import build_context
+from retry import failure_key, remember_failure, saved_failures, repeated_batch
 from tools import ToolRegistry
 from verify import check_request, checked_answer, visible_schemas
 
 
 class AgentError(Exception):
     """本轮需要停止，消息可直接展示给用户。"""
+
+
+class ModelTimeout(AgentError):
+    """模型请求超时，重试也要消耗一次请求预算。"""
 
 
 def validate_calls(calls):
@@ -64,6 +69,8 @@ def run_turn(text, model, *, registry: ToolRegistry, system_prompt: str,
         raise AgentError(reason)
 
     used = sum(m["role"] == "tool" for m in messages)
+    failures = saved_failures(messages)
+    retrying = False
     while True:
         pending = pending_calls(messages)
         if steps >= max_steps:
@@ -74,19 +81,29 @@ def run_turn(text, model, *, registry: ToolRegistry, system_prompt: str,
             for call in pending:
                 fn = call["function"]
                 started = monotonic()
-                error = check_request(messages[0]["content"], fn, history) if verify else None
-                result = ({"ok": False, "error": error} if error
-                          else registry.execute(fn, turn=turn, call=call["id"]))
+                key = failure_key(fn)
+                if key in failures:
+                    result = {"ok": False, "error": failures[key], "reused": True}
+                else:
+                    error = check_request(messages[0]["content"], fn, history) if verify else None
+                    result = ({"ok": False, "error": error} if error
+                              else registry.execute(fn, turn=turn, call=call["id"]))
+                    remember_failure(failures, key, result)
                 used += 1
                 messages.append({"role": "tool", "tool_call_id": call["id"],
                                  "content": json.dumps(result, ensure_ascii=False)})
                 save()
                 if trace:
                     status = "成功" if result["ok"] else result["error"]
+                    if result.get("reused"):
+                        status += "（复用错误回执）"
                     trace(f"[工具 {used}] {call['id']} {fn['name']} → {status} "
                           f"({(monotonic() - started)*1000:.1f} ms)")
             continue
 
+        # 整批回执已保存，包括从半批检查点恢复的情况。
+        if repeated_batch(messages):
+            stop("本批全部重复了之前的错误，已停止。请核对已完成的操作，再调整输入。")
         try:
             context = build_context(system_prompt, history, messages, budget,
                                     profile=session.profile() if session else None)
@@ -99,7 +116,17 @@ def run_turn(text, model, *, registry: ToolRegistry, system_prompt: str,
         schemas = registry.schemas()
         if verify:
             schemas = visible_schemas(schemas, messages[0]["content"], history)
-        reply = model(context, schemas)
+        try:
+            reply = model(context, schemas)
+        except ModelTimeout:
+            if retrying or steps >= max_steps:
+                raise
+            retrying = True
+            if trace:
+                trace("[模型超时] 将重试一次")
+            sleep(0.5)
+            continue
+        retrying = False
         if not isinstance(reply, dict) or reply.get("role") != "assistant":
             stop("模型响应格式不正确")
         if reply.get("_has_reasoning"):

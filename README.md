@@ -40,6 +40,7 @@ python -m venv .venv
 | 代码 | 职责 |
 | --- | --- |
 | [agent.py](agent.py) · [llm.py](llm.py) | 运行循环、响应解析、步数限制与恢复 |
+| [retry.py](retry.py) | 从本轮回执恢复错误记录，识别重复失败的工具请求 |
 | [tools.py](tools.py) · [verify.py](verify.py) | 从注册表生成 Schema，执行前检查权限、参数和明确的意图约束 |
 | [session.py](session.py) · [context.py](context.py) | 保存 SQLite 快照和操作回执，在模型调用前控制输入长度 |
 | [todo.py](todo.py) · [everyday.py](everyday.py) · [scenarios](scenarios/) | 待办、时间、天气与本地模拟查询 |
@@ -144,6 +145,16 @@ python -X utf8 main.py --offline "估算 B 并记待办" --scenario device --win
 python -X utf8 -m unittest -v test_session.PersistenceTests.test_receipt_failure_rolls_back_and_reuses_id
 python -X utf8 -m unittest -v test_session.PersistenceTests.test_crash_after_commit_before_checkpoint
 ```
+
+## 重复错误与超时
+
+如果模型先请求 `1 ÷ 0`，接着又请求 `1 ÷ 0` 和 `17 × 23`，第二次除法直接复用错误，乘法仍算出 391。三条请求各有一条对应调用编号的回执。只有整批都命中已有错误时，程序才会在保存该批回执后提前结束，不再请求模型。已提交的待办仍然有效。
+
+- 错误记录仅在本轮有效。工具名称和参数决定是否重复，合法 JSON 的字段顺序和空白不影响判断。参数变更会重新检查。恢复时从本轮消息重建记录，无需新增表。
+- 只复用参数不合法、除零等明确列出的错误。成功操作和临时网络故障不复用。每条回执都占用一个工具名额，包括复用的错误。待办写入防重仍依靠 SQLite 事务和操作编号。
+- 模型请求超时后，若还有步数，等待半秒自动重试一次，重试也占一步，可能产生额外模型费用。天气查询只重试超时的那次 GET，最多一次。普通 HTTP 错误不会触发这两种自动重试。
+
+运行 `python -X utf8 -m unittest -v test_retry test_client test_everyday` 可离线复测。模型和天气接口的超时由本地测试模拟。
 
 ## 上下文和边界
 

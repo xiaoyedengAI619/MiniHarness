@@ -23,6 +23,27 @@ class ConfigTests(unittest.TestCase):
 @unittest.skipUnless(importlib.util.find_spec("openai") and importlib.util.find_spec("dotenv"),
                      "未安装可选联网依赖")
 class ClientTests(unittest.TestCase):
+    def test_sdk_timeout_retries_once_but_http_error_does_not(self):
+        import httpx
+        from openai import OpenAI
+        from agent import AgentError, ModelTimeout
+
+        def respond(request):
+            calls.append(request)
+            if timeout:
+                raise httpx.ReadTimeout("slow", request=request)
+            return httpx.Response(503, json={"error": {"message": "offline"}})
+
+        for timeout, error, count in [(True, ModelTimeout, 2), (False, AgentError, 1)]:
+            calls = []
+            with (self.subTest(timeout=timeout), httpx.Client(transport=httpx.MockTransport(respond)) as http,
+                  patch("llm.live_config", return_value=("fixture", "test")),
+                  patch("openai.OpenAI", side_effect=lambda **kw: OpenAI(http_client=http, **kw)),
+                  patch("agent.sleep")):
+                with self.assertRaises(error):
+                    run_shop("测试", make_live_model())
+                self.assertEqual(len(calls), count)
+
     def test_round_trip(self):
         import httpx
         from openai import OpenAI

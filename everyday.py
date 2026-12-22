@@ -1,6 +1,7 @@
 """只接收用户明确提供的地名。不读取 IP、GPS 或浏览器位置。"""
 from datetime import datetime
 from functools import partial
+from time import sleep
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
@@ -35,14 +36,23 @@ SKY = {
 }
 
 
+def weather_get(client, url, *, params):
+    """只重试一次发生超时的只读请求，避免重复查询已成功的步骤。"""
+    try:
+        return client.get(url, params=params)
+    except httpx.TimeoutException:
+        sleep(0.5)
+        return client.get(url, params=params)
+
+
 def resolve(client, city):
     name = city.strip().removesuffix("市")
     if len(name) < 2 or name in {"本地", "这里", "当前位置", "我的位置", "附近"}:
         raise ToolError("city_required")
     # 部分简体地名没有中文索引，使用同一城市的罗马字名称。
     query = {"厦门": "Xiamen", "香港": "Hong Kong", "台北": "Taipei"}.get(name, name)
-    response = client.get("https://geocoding-api.open-meteo.com/v1/search",
-                          params={"name": query, "language": "zh", "count": 10})
+    response = weather_get(client, "https://geocoding-api.open-meteo.com/v1/search",
+                           params={"name": query, "language": "zh", "count": 10})
     response.raise_for_status()
     matches = response.json().get("results", [])
     if not matches:
@@ -59,7 +69,7 @@ def weather(args, *, direct=False):
     try:
         with httpx.Client(timeout=8, trust_env=not direct) as client:
             place = resolve(client, args.city)
-            response = client.get("https://api.open-meteo.com/v1/forecast", params={
+            response = weather_get(client, "https://api.open-meteo.com/v1/forecast", params={
                 "latitude": place["latitude"], "longitude": place["longitude"],
                 "current": "temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m",
                 "timezone": "auto",

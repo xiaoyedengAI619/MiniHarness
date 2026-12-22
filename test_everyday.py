@@ -70,8 +70,9 @@ class EverydayTests(unittest.TestCase):
         self.assertFalse(self.execute("weather", city="街道123号")["ok"])
         client.assert_not_called()
 
+    @patch("everyday.sleep")
     @patch("everyday.httpx.Client")
-    def test_weather_and_errors(self, client):
+    def test_weather_and_errors(self, client, wait):
         get = client.return_value.__enter__.return_value.get
         place = dict(name="广州", latitude=23, longitude=113, feature_code="PPLA")
         body = {"timezone": "Asia/Shanghai", "current": {
@@ -79,11 +80,14 @@ class EverydayTests(unittest.TestCase):
             "relative_humidity_2m": 70, "wind_speed_10m": 5}}
         def response(payload):
             return httpx.Response(200, request=httpx.Request("GET", "https://example.org"), json=payload)
-        get.side_effect = [response({"results": [place]}), response(body), response({}),
-                           response({"results": [place, place]}), httpx.ReadTimeout("offline")]
+        get.side_effect = [response({"results": [place]}), httpx.ReadTimeout("slow"), response(body),
+                           response({}), response({"results": [place, place]}),
+                           httpx.ReadTimeout("offline"), httpx.ReadTimeout("offline")]
         self.assertEqual(self.execute("weather", city="广州")["data"]["sky"], "阴")
         for error in ["city_not_found", "ambiguous_city", "weather_unavailable"]:
             self.assertEqual(self.execute("weather", city="广州")["error"], error)
+        self.assertEqual(get.call_count, 7)
+        self.assertEqual(wait.call_count, 2)
 
     def test_guard_and_numeric_result(self):
         fn = request_tool("c", "calculator", op="div", a=17, b=2)["tool_calls"][0]["function"]

@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 
-from agent import AgentError
+from agent import AgentError, ModelTimeout
 
 
 def parse_message(message):
@@ -25,7 +25,7 @@ def live_config():
 def make_live_model(*, direct=False):
     try:
         key, model = live_config()
-        from openai import APIError, OpenAI
+        from openai import APIError, APITimeoutError, OpenAI
     except ImportError:
         raise AgentError("请先运行 python -m pip install -r requirements.txt") from None
     if not key:
@@ -46,6 +46,8 @@ def make_live_model(*, direct=False):
                 model=model,
                 messages=messages, tools=tools, extra_body={"thinking": {"type": "disabled"}},
             )
+        except APITimeoutError:
+            raise ModelTimeout("模型请求超时，请检查网络后恢复本轮") from None
         except APIError as exc:
             raise AgentError(f"模型请求失败（{type(exc).__name__}），请检查网络、账户和配置") from None
         if not response.choices or response.choices[0].finish_reason not in ("stop", "tool_calls"):
