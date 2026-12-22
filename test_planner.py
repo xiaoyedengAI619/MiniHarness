@@ -162,6 +162,19 @@ class PlanTests(unittest.TestCase):
         result = self.run_plan(model, "/plan 算4除以2并总结")
         self.assertIn("除法：2", result)
 
+    def test_mixed_batch_requires_correction_before_completion(self):
+        batch = request_tool("bad", "calculator", op="div", a=4, b=0)
+        batch["tool_calls"].extend(request_tool("ok", "calculator", op="add", a=2, b=3)["tool_calls"])
+        goal = "/plan 分别计算4除以2和2加3，再汇总"
+        incomplete = Mock(side_effect=[split("计算", "汇总"), batch, answer("5")])
+        self.assertIn("工具错误尚未纠正", self.run_plan(incomplete, goal))
+        corrected = Mock(side_effect=[split("计算", "汇总"), batch,
+                                      request_tool("fixed", "calculator", op="div", a=4, b=2),
+                                      answer("2 和 5"), answer("完成")])
+        with patch.object(self.registry, "execute", wraps=self.registry.execute) as execute:
+            self.assertIn("汇总：完成", self.run_plan(corrected, goal))
+            self.assertEqual(execute.call_count, 3)
+
     def test_global_tool_limit_applies_across_tasks(self):
         model = Mock(side_effect=[split("一", "二"), request_tool("a", "calculator", op="mul", a=17, b=23),
                                   answer("391"), request_tool("a", "calculator", op="add", a=391, b=9)])

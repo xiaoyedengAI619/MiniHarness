@@ -1,7 +1,8 @@
 const $ = id => document.getElementById(id);
 const main = document.querySelector("main");
 const storageKey = "mini-harness.chats." + document.documentElement.dataset.sidebar;
-const chats = JSON.parse(localStorage.getItem(storageKey) || "[]");
+const readChats = () => JSON.parse(localStorage.getItem(storageKey) || "[]");
+let chats = readChats();
 const makeChat = scene => ({window: crypto.randomUUID(), scene, title: "新对话"});
 const selectedKey = storageKey + ".selected";
 const selected = sessionStorage.getItem(selectedKey);
@@ -9,9 +10,6 @@ let chat = chats.find(item => item.window === selected) || chats[0] || makeChat(
 // 只在本页保留草稿。切换助手能回到原窗口，不把未发送的文字写入历史。
 const drafts = new Map();
 const lastChat = new Map();
-for (const item of chats) {
-  if (!lastChat.has(item.scene)) lastChat.set(item.scene, item);
-}
 const historyLimit = 5;
 const showAll = new Set();
 const groups = document.querySelectorAll(".agent-group");
@@ -177,28 +175,51 @@ function controls() {
   $("question").disabled = busy || active;
 }
 
+// 每次写入前重读其他标签页保存的窗口，同时保留本页已选对象和草稿。
+function syncChats() {
+  const known = new Map(chats.map(item => [item.window, item]));
+  chats = readChats().map(item => known.get(item.window) || item);
+}
+
+window.addEventListener("storage", event => {
+  if (event.key !== storageKey || event.storageArea !== localStorage) return;
+  syncChats();
+  for (const group of groups) renderHistory(group);
+  controls();
+});
+
 function remember(text) {
+  syncChats();
   const index = chats.indexOf(chat);
   if (index < 0) chat.title = text.slice(0, 32);
   else chats.splice(index, 1);
   chats.unshift(chat);
   localStorage.setItem(storageKey, JSON.stringify(chats));
   sessionStorage.setItem(selectedKey, chat.window);
-  renderHistory($("history-" + chat.scene).parentElement);
+  for (const group of groups) renderHistory(group);
 }
 
 async function request(action, text) {
   if (busy) return;
+  busy = true;
+  controls();
   $("notice").textContent = "";
   if (action === "send") {
     // 打开长请求前保存窗口编号，刷新后仍可找回中断任务。
-    remember(text);
+    try {
+      if (navigator.locks) await navigator.locks.request(storageKey, () => remember(text));
+      else remember(text);
+    } catch {
+      busy = false;
+      controls();
+      $("notice").textContent = "无法保存本地对话列表，消息尚未发送。请检查浏览器存储空间。";
+      return;
+    }
     message(true, text);
     $("question").value = "";
     $("question").style.height = "";
+    controls();
   }
-  busy = true;
-  controls();
   if (action === "send" || action === "resume") message(false, "正在处理…");
   layout();
   try {
@@ -252,7 +273,7 @@ for (const button of agentButtons) {
       expand($("history-" + scene).parentElement, true);
       return menu(false);
     }
-    select(lastChat.get(scene) || makeChat(scene));
+    select(lastChat.get(scene) || chats.find(item => item.scene === scene) || makeChat(scene));
   };
 }
 $("tasks").onclick = () => $("drawer").showModal();
