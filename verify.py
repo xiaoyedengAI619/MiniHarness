@@ -2,9 +2,8 @@
 import json
 import re
 from decimal import Decimal, DecimalException
-from typing import get_args
 
-from sms import Role
+from sms import ROLES
 from tools import OPS
 
 NUMBER = r"([+-]?\d+(?:\.\d+)?)"
@@ -42,7 +41,7 @@ def weather_requested(text, history=()):
 def requested_sms_role(text):
     """只识别单独的模拟指令，咨询、否定和引用不会触发。"""
     match = re.fullmatch(r"(?:请)?模拟给(.+?)发送(?:短信)?验证码[。！!]?", text.strip())
-    return match[1] if match and match[1] in get_args(Role) else None
+    return match[1] if match and match[1] in ROLES else None
 
 
 def visible_schemas(schemas, text, history):

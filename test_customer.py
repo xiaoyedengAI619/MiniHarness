@@ -13,6 +13,14 @@ from webapp import create_app
 
 
 class CustomerTests(unittest.TestCase):
+    def test_sms_rejects_invalid_role_and_non_string_without_echo(self):
+        invalid_role = "管理员-敏感输入"
+        for role in (invalid_role, 987654321):
+            with self.subTest(role=role):
+                with self.assertRaises(ValueError) as caught:
+                    sms.simulate_sms(role)
+                self.assertNotIn(str(role), str(caught.exception))
+
     def test_three_roles_use_the_same_service(self):
         with patch("sms.simulate_sms", wraps=sms.simulate_sms) as service:
             for role in ("用户", "商家", "骑手"):
@@ -46,6 +54,25 @@ class CustomerTests(unittest.TestCase):
             self.assertEqual("simulate_sms" in visible, text == "模拟给骑手发送验证码")
             self.assertEqual(json.loads(messages[-1]["content"])["error"], "intent_mismatch")
         service.assert_not_called()
+
+    @patch("sms.simulate_sms", wraps=sms.simulate_sms)
+    def test_wrong_sms_role_is_corrected_before_the_only_real_call(self, service):
+        model = Mock(side_effect=[
+            request_tool("wrong", "simulate_sms", role="商家"),
+            request_tool("right", "simulate_sms", role="骑手"),
+            {"role": "assistant", "content": "仅模拟，未发送真实短信。"},
+        ])
+        answer = run_turn("模拟给骑手发送验证码", model,
+                          registry=support.build_registry(), system_prompt=support.PROMPT,
+                          verify=True)
+        self.assertIn("未发送真实短信", answer)
+        service.assert_called_once_with("骑手")
+        receipts = {m["tool_call_id"]: json.loads(m["content"])
+                    for m in model.call_args.args[0] if m["role"] == "tool"}
+        self.assertEqual(receipts["wrong"], {"ok": False, "error": "intent_mismatch"})
+        self.assertTrue(receipts["right"]["ok"])
+        self.assertEqual(receipts["right"]["data"]["role"], "骑手")
+        self.assertTrue(receipts["right"]["data"]["simulated"])
 
     @patch("webapp.live_config", return_value=("", "fixture"))
     def test_web_support_and_shop_keep_separate_histories(self, _):
