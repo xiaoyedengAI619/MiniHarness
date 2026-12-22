@@ -2,7 +2,9 @@
 import json
 import re
 from decimal import Decimal, DecimalException
+from typing import get_args
 
+from sms import Role
 from tools import OPS
 
 NUMBER = r"([+-]?\d+(?:\.\d+)?)"
@@ -37,11 +39,20 @@ def weather_requested(text, history=()):
                 re.fullmatch(r"[\w .·'\-]{2,48}[。！!]?", text.strip()))
 
 
+def requested_sms_role(text):
+    """只识别单独的模拟指令，咨询、否定和引用不会触发。"""
+    match = re.fullmatch(r"(?:请)?模拟给(.+?)发送(?:短信)?验证码[。！!]?", text.strip())
+    return match[1] if match and match[1] in get_args(Role) else None
+
+
 def visible_schemas(schemas, text, history):
     """工具可见性与执行前检查放在同一个策略模块内。"""
-    if weather_requested(text, history):
-        return schemas
-    return [s for s in schemas if s["function"]["name"] != "weather"]
+    hidden = set()
+    if not weather_requested(text, history):
+        hidden.add("weather")
+    if not requested_sms_role(text):
+        hidden.add("simulate_sms")
+    return [s for s in schemas if s["function"]["name"] not in hidden]
 
 
 READ_ONLY = re.compile(r"不要|不许|不准|不需|不用|不想|不希望|禁止|别|无需|不得|"
@@ -75,6 +86,10 @@ def check_request(text, fn, history=()):
         return None  # 注册表负责返回格式错误。
     if not isinstance(args, dict):
         return None
+    if fn["name"] == "simulate_sms":
+        role = requested_sms_role(text)
+        if not role or args.get("role") != role:
+            return "intent_mismatch"
     if fn["name"] == "weather":
         city = args.get("city")
         if not isinstance(city, str) or not city.strip() or city.strip().casefold() not in text.casefold():

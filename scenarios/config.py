@@ -1,7 +1,7 @@
 """命令行和网页共用的场景与模型规则。"""
-from . import device, shop
+from . import device, shop, support
 
-SCENARIOS = {"shop": shop, "device": device}
+SCENARIOS = {"shop": shop, "device": device, "support": support}
 RULES = (" 问时间请调用 current_time。问当前天气须调用 weather，未指定城市时先问城市，"
          "不要推断用户位置。仅当本窗口上一轮用户明确问天气且助手刚追问城市，才把城市名当作天气补充。"
          "否则单独收到地名先问用户想了解什么，不要声称曾经问过城市。"

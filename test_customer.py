@@ -1,0 +1,64 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+import sms
+from agent import run_turn
+from scenarios import device, shop, support
+from scenarios.demo import request_tool
+from tutorial import scenario_tutorial
+from webapp import create_app
+
+
+class CustomerTests(unittest.TestCase):
+    def test_three_roles_use_the_same_service(self):
+        with patch("sms.simulate_sms", wraps=sms.simulate_sms) as service:
+            for role in ("用户", "商家", "骑手"):
+                answer = run_turn(f"模拟给{role}发送验证码", scenario_tutorial("support"),
+                                  registry=support.build_registry(), system_prompt=support.PROMPT,
+                                  verify=True)
+                service.assert_called_with(role)
+                self.assertIn(role + "端", answer)
+                self.assertIn("未发送真实短信", answer)
+            self.assertEqual(service.call_count, 3)
+
+    def test_registry_isolation_and_strict_arguments(self):
+        registry = support.build_registry()
+        fn = {"name": "simulate_sms", "arguments": '{"role":"商家"}'}
+        for other in (shop, device):
+            self.assertEqual(other.build_registry().execute(fn)["error"], "unknown_tool")
+        for args in ({"role": "管理员"}, {"role": "骑手", "phone": "test"}, {"role": "用户", "code": "test"}):
+            fn["arguments"] = json.dumps(args)
+            self.assertEqual(registry.execute(fn)["error"], "invalid_arguments")
+        policy = registry.execute({"name": "search", "arguments": '{"kind":"policy","query":"退货"}'})
+        self.assertIn("七天", policy["data"]["text"])
+
+    @patch("sms.simulate_sms")
+    def test_unrequested_or_wrong_role_blocked_even_if_model_calls_tool(self, service):
+        for text in ("没收到验证码怎么办？", "不要模拟给商家发送验证码", "模拟给骑手发送验证码"):
+            model = Mock(side_effect=[request_tool("m1", "simulate_sms", role="商家"),
+                                      {"role": "assistant", "content": "未执行"}])
+            run_turn(text, model, registry=support.build_registry(), system_prompt=support.PROMPT, verify=True)
+            messages, schemas = model.call_args.args
+            visible = [s["function"]["name"] for s in schemas]
+            self.assertEqual("simulate_sms" in visible, text == "模拟给骑手发送验证码")
+            self.assertEqual(json.loads(messages[-1]["content"])["error"], "intent_mismatch")
+        service.assert_not_called()
+
+    @patch("webapp.live_config", return_value=("", "fixture"))
+    def test_web_support_and_shop_keep_separate_histories(self, _):
+        with tempfile.TemporaryDirectory() as folder:
+            client = create_app(Path(folder) / "web.db", model=support.demo_model).test_client()
+            self.assertIn('value="support"', client.get("/").get_data(as_text=True))
+            data = dict(window="one", scene="support", action="send")
+            for text in support.QUESTIONS:
+                result = client.post("/api", json=dict(data, text=text)).get_json()
+                self.assertIsNone(result["error"])
+            order, help_reply, preview = result["messages"]
+            self.assertIn("258", order["answer"])
+            self.assertEqual(help_reply["steps"], [])
+            self.assertEqual(preview["steps"], [{"name": "simulate_sms", "ok": True}])
+            other = client.post("/api", json=dict(data, scene="shop", action="load"))
+            self.assertEqual(other.get_json()["messages"], [])

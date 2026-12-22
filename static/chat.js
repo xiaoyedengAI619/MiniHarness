@@ -6,7 +6,12 @@ const makeChat = scene => ({window: crypto.randomUUID(), scene, title: "新对�
 let chat = chats[0] || makeChat("device");
 let busy = false;
 let active = false;
-const names = {search:"查询", calculator:"计算", todo:"待办", weather:"天气", current_time:"时间"};
+const names = {search:"查询", calculator:"计算", todo:"待办", weather:"天气", current_time:"时间", simulate_sms:"短信预览"};
+const scenes = {
+  device: {intro:"查设备、算续航，或记下接下来的任务。", label:"设备续航", prompt:"查询设备 A 并计算它的理论续航"},
+  shop: {intro:"查订单、算金额，或记下需要跟进的事。", label:"订单查询", prompt:"查询订单 123456 的状态和总金额"},
+  support: {intro:"查订单、问退货规则，或模拟登录短信。请勿输入手机号或验证码。", label:"短信预览", prompt:"模拟给骑手发送验证码"}
+};
 
 function element(tag, text, cls) {
   const el = document.createElement(tag);
@@ -38,10 +43,10 @@ function navigation() {
     $("history").append(button);
   }
   $("scene").value = chat.scene;
-  const device = chat.scene === "device";
-  $("intro").textContent = device ? "查设备、算续航，或记下接下来的任务。" : "查订单、算金额，或记下需要跟进的事。";
-  $("example").querySelector("span").textContent = device ? "设备续航" : "订单查询";
-  $("example").dataset.prompt = device ? "查询设备 A 并计算它的理论续航" : "查询订单 123456 的状态和总金额";
+  const scene = scenes[chat.scene];
+  $("intro").textContent = scene.intro;
+  $("example").querySelector("span").textContent = scene.label;
+  $("example").dataset.prompt = scene.prompt;
 }
 
 function message(mine, text, steps = []) {

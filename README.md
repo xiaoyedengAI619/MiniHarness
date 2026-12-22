@@ -1,6 +1,6 @@
 # MiniHarness
 
-用 Python 从零实现的单 Agent 运行时。模型选择工具，程序校验请求、执行工具、保存检查点，并把结果按调用编号交回模型。设备和电商两个场景共用一个循环。项目未使用现成的 Agent 框架。
+用 Python 从零实现的单 Agent 运行时。模型选择工具，程序校验请求、执行工具、保存检查点，并把结果按调用编号交回模型。设备、电商和客服三个场景共用一个循环。项目未使用现成的 Agent 框架。
 
 [五道架构题](ARCHITECTURE.md) · [AI 辅助记录](AI_USAGE.md) · [核心循环](agent.py) · [关键验收测试](test_acceptance.py)
 
@@ -14,11 +14,16 @@
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -X utf8 main.py --scenario device --verbose
+.\.venv\Scripts\python.exe -X utf8 main.py --scenario support --verbose
 .\.venv\Scripts\python.exe -X utf8 -m unittest -v test_acceptance
 .\.venv\Scripts\python.exe -X utf8 -m unittest
 ```
 
 演示中设备 A 的可用能量为 24 Wh，平均功耗为 6 W，理论续航 4 小时。B 缺少功耗，助手追问。离线脚本模拟模型的选择，Python 实际执行工具。测试使用临时库或内存库，无需 .env，不读取已有聊天。
+
+**客服助手**　网页中选择“客服助手”，或运行上面的 `support` 离线演示。订单 123456 先查询再计算，得到 258 元。问“没收到验证码怎么办？”只给排查建议。输入“模拟给骑手发送验证码”可预览短信，也可把“骑手”换成“用户”或“商家”。请勿输入真实手机号或验证码，聊天记录会保存在本地，联网聊天还会把输入发给模型。
+
+[客服场景](scenarios/support.py) 每次调用 `shop.build_registry()` 都会得到一份新的工具注册表。它复用订单查询、退货规则和计算器，只给自己的注册表增加 `simulate_sms`。联网模式下，[意图检查](verify.py) 会核对当前请求和角色。[短信服务](sms.py) 只拼接预览文本，不生成有效验证码，也不联系运营商。普通对话和计划子任务仍共用 `agent.drive()`。
 
 | 验收场景 | 可观察的结果 |
 | --- | --- |
@@ -139,7 +144,7 @@ python -X utf8 main.py --scenario device --chat --window A --verbose
 
 ## 持久化演示
 
-指定 `--scenario device` 或 `--scenario shop` 单独运行的演示保持无状态。以下命令使用同一个本地数据库，每次启动都是一个新进程。模型响应由教学脚本提供，查询、计算和数据库写入实际执行。
+单独指定 `--scenario device`、`--scenario shop` 或 `--scenario support` 运行的演示保持无状态。以下命令使用同一个本地数据库，每次启动都是一个新进程。模型响应由教学脚本提供，查询、计算和数据库写入实际执行。
 
 ```powershell
 python -X utf8 main.py --offline "估算 A 并记待办" --scenario device --window a

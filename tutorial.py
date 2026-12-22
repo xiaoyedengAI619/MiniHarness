@@ -2,7 +2,8 @@
 import json
 
 from scenarios.demo import request_tool
-from scenarios import device
+from scenarios import device, support
+from verify import requested_sms_role
 
 
 def scenario_tutorial(name):
@@ -10,6 +11,8 @@ def scenario_tutorial(name):
     def respond(messages, tools):
         last = messages[-1]
         question = next(m["content"] for m in reversed(messages) if m["role"] == "user")
+        if name == "support" and (question in support.QUESTIONS or requested_sms_role(question)):
+            return support.demo_model(messages, tools)
         if name == "device" and question in ("估算 A 并记待办", "估算 B 并记待办"):
             key = question.split()[1]
             if last["role"] == "user":
