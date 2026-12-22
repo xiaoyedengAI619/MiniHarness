@@ -4,6 +4,11 @@ const storageKey = "mini-harness.chats." + document.documentElement.dataset.side
 const chats = JSON.parse(localStorage.getItem(storageKey) || "[]");
 const makeChat = scene => ({window: crypto.randomUUID(), scene, title: "新对话"});
 let chat = chats[0] || makeChat("device");
+// 只在本页保留草稿。切换助手能回到原窗口，不把未发送的文字写入历史。
+const drafts = new Map();
+const lastChat = new Map();
+const agentButtons = document.querySelectorAll(".agent");
+const titles = Object.fromEntries([...agentButtons].map(b => [b.value, b.querySelector("strong").textContent]));
 let busy = false;
 let active = false;
 const names = {search:"查询", calculator:"计算", todo:"待办", weather:"天气", current_time:"时间", simulate_sms:"短信预览"};
@@ -31,19 +36,31 @@ function icon(id) {
 function menu(show) {
   document.querySelector("aside").classList.toggle("open", show);
   $("shade").hidden = !show;
+  $("menuButton").setAttribute("aria-expanded", String(show));
 }
 
 function navigation() {
   $("history").replaceChildren();
-  for (const item of chats.includes(chat) ? chats : [chat, ...chats]) {
+  for (const item of chats) {
     const button = element("button", undefined, item === chat ? "active" : "");
-    button.append(icon("bubble"), element("span", item.title));
-    button.title = item.title;
+    button.dataset.scene = item.scene;
+    button.append(icon("agent-" + item.scene), element("span", item.title));
+    button.title = titles[item.scene] + " · " + item.title;
+    button.setAttribute("aria-label", button.title);
+    if (item === chat) button.setAttribute("aria-current", "true");
     button.onclick = () => select(item);
     $("history").append(button);
   }
-  $("scene").value = chat.scene;
   const scene = scenes[chat.scene];
+  document.body.dataset.scene = chat.scene;
+  for (const button of agentButtons) button.setAttribute("aria-pressed", String(button.value === chat.scene));
+  const name = titles[chat.scene];
+  $("currentAgent").querySelector("strong").textContent = name;
+  $("agentName").textContent = name;
+  $("question").placeholder = "问问" + name + "，或用 /plan 分步执行任务";
+  for (const id of ["currentAgent", "example"]) {
+    $(id).querySelector("use").setAttribute("href", "#agent-" + chat.scene);
+  }
   $("intro").textContent = scene.intro;
   $("example").querySelector("span").textContent = scene.label;
   $("example").dataset.prompt = scene.prompt;
@@ -52,7 +69,7 @@ function navigation() {
 function message(mine, text, steps = []) {
   const row = element("div", undefined, mine ? "row mine" : "row");
   const body = element("div");
-  if (!mine) row.append(icon("mark"));
+  if (!mine) row.append(icon("agent-" + chat.scene));
   body.append(element("div", text, "message"));
   if (steps.length) {
     const details = element("details");
@@ -144,15 +161,27 @@ async function request(action, text) {
 
 function select(item) {
   if (busy) return;
+  const input = $("question");
+  if (input.value) drafts.set(chat.window, input.value);
+  else drafts.delete(chat.window);
   chat = item;
+  lastChat.set(chat.scene, chat);
   menu(false);
-  $("question").value = "";
+  input.value = drafts.get(chat.window) || "";
+  input.style.height = "";
+  if (input.value) input.style.height = input.scrollHeight + "px";
   navigation();
   render({messages:[], todos:[], active:null});
   request("load");
 }
 $("new").onclick = () => select(makeChat(chat.scene));
-$("scene").onchange = e => select(makeChat(e.target.value));
+for (const button of agentButtons) {
+  button.onclick = () => {
+    const scene = button.value;
+    if (scene === chat.scene) return menu(false);
+    select(lastChat.get(scene) || makeChat(scene));
+  };
+}
 $("tasks").onclick = () => $("drawer").showModal();
 $("close").onclick = () => $("drawer").close();
 $("memoryClose").onclick = () => $("memory").close();
@@ -203,6 +232,13 @@ $("memoryForm").onsubmit = e => {
 };
 $("menuButton").onclick = () => menu(true);
 $("shade").onclick = () => menu(false);
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && !$("shade").hidden) {
+    menu(false);
+    $("menuButton").focus();
+  }
+});
+matchMedia("(max-width: 760px)").onchange = () => menu(false);
 $("resume").onclick = () => request("resume");
 $("stop").onclick = () => request("stop");
 $("composer").onsubmit = e => {

@@ -5,57 +5,72 @@
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/chat.js" defer></script>
 </head>
-<body>
+{% macro agent_buttons(id) %}
+<div id="{{ id }}" role="group" aria-label="切换助手">
+{% for key, name, description in [('device','设备助手','设备查询 · 续航估算'), ('shop','电商助手','订单查询 · 金额计算'), ('support','客服助手','退货咨询 · 短信预览')] %}
+<button class="agent" value="{{ key }}" aria-pressed="{{ 'true' if key == 'device' else 'false' }}">
+  <span class="badge"><svg aria-hidden="true"><use href="#agent-{{ key }}"/></svg></span>
+  <span><strong>{{ name }}</strong><small>{{ description }}</small></span>
+  <svg class="selected" aria-hidden="true" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="currentColor" stroke="none"/><path stroke="white" d="m6 10 3 3 5-6"/></svg>
+</button>
+{% endfor %}
+</div>
+{% endmacro %}
+<body data-scene="device">
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
 <symbol id="mark" viewBox="0 0 32 32"><rect width="32" height="32" rx="10" fill="#365fe8"/><path d="M7 22V12q0-4 3-2l6 7 6-7q3-2 3 2v10" stroke="white" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="23" r="1.7" fill="#a7ecff"/></symbol>
 <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-<symbol id="bubble" viewBox="0 0 24 24"><path d="M21 11.5a9 9 0 0 1-13 8L3 21l1.5-5A9 9 0 1 1 21 11.5Z"/></symbol>
 <symbol id="check" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="m7 12 3 3 7-7"/></symbol>
 <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
 <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
-<symbol id="box" viewBox="0 0 24 24"><path d="m3 7 9-5 9 5v10l-9 5-9-5Zm0 0 9 5 9-5m-9 5v10M7 5l9 5"/></symbol>
 <symbol id="menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+<symbol id="memoryIcon" viewBox="0 0 24 24"><path d="M12 6a4 4 0 0 0-8 1 5 5 0 0 0 0 9 4 4 0 0 0 8 2V6a4 4 0 0 1 8 1 5 5 0 0 1 0 9 4 4 0 0 1-8 2M4 7q3 0 3 3m13-3q-3 0-3 3M8 15q4 0 4-4m4 4q-4 0-4-4"/></symbol>
+{% include "agent_icons.html" %}
 </defs></svg>
 <div id="shade" hidden></div>
 <aside>
 <div class="brand"><svg><use href="#mark"/></svg>MiniHarness</div>
 <button id="new"><svg><use href="#plus"/></svg>新对话</button>
+<div class="caption">切换助手</div>
+{{ agent_buttons('agents') }}
 <div class="caption">最近对话</div>
-<nav id="history"></nav>
+<nav id="history" aria-label="最近对话"></nav>
 <div class="profile"><span>我</span><div>本地工作区<small>会话保存在此电脑</small></div></div>
 </aside>
 <main>
 <header>
 <button id="menuButton" aria-label="切换对话列表"><svg><use href="#menu"/></svg></button>
-<select id="scene" aria-label="切换助手，开启新对话">
-<option value="device">设备助手</option>
-<option value="shop">电商助手</option>
-<option value="support">客服助手</option>
-</select>
-<button id="memoryButton" aria-haspopup="dialog">记忆</button>
+<div id="currentAgent" aria-live="polite"><span class="badge"><svg aria-hidden="true"><use href="#agent-device"/></svg></span><strong>设备助手</strong></div>
+<button id="memoryButton" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#memoryIcon"/></svg>记忆</button>
 <button id="tasks"><svg><use href="#check"/></svg>待办 <span id="count">0</span></button>
 </header>
+{{ agent_buttons('mobileAgents') }}
 <section id="scroll">
 <div id="feed" aria-live="polite"></div>
 <div id="welcome">
 <svg viewBox="0 0 138 104" class="robot" aria-hidden="true">
 <defs>
-<linearGradient id="shell" x2=".6" y2="1"><stop stop-color="#f5ffff"/><stop offset=".65" stop-color="#c2d9ff"/><stop offset="1" stop-color="#7798ff"/></linearGradient>
-<linearGradient id="visor" x2=".5" y2="1"><stop stop-color="#5278fa"/><stop offset="1" stop-color="#223eae"/></linearGradient>
+<linearGradient id="shell" x2=".6" y2="1"><stop stop-color="white"/><stop offset=".65" stop-color="var(--soft)"/><stop offset="1" stop-color="var(--mid)"/></linearGradient>
+<linearGradient id="visor" x2=".5" y2="1"><stop stop-color="var(--mid)"/><stop offset="1" stop-color="var(--deep)"/></linearGradient>
 </defs>
-<ellipse cx="69" cy="93" rx="28" ry="4" fill="#dbe5ff"/>
+<ellipse cx="69" cy="93" rx="28" ry="4" fill="var(--soft)"/>
 <g transform="rotate(-7 70 50)">
-<path d="M70 33V16" stroke="#698df9" stroke-width="4"/><circle cx="70" cy="15" r="6" fill="#587efd"/>
-<rect x="23" y="45" width="94" height="22" rx="10" fill="#7697ff"/>
-<rect x="29" y="25" width="82" height="60" rx="26" fill="url(#shell)" stroke="#adcbff"/>
+<path d="M70 33V16" stroke="var(--mid)" stroke-width="4"/><circle cx="70" cy="15" r="6" fill="var(--accent)"/>
+<rect x="23" y="45" width="94" height="22" rx="10" fill="var(--mid)"/>
+<rect x="29" y="25" width="82" height="60" rx="26" fill="url(#shell)" stroke="var(--mid)"/>
 <rect x="37" y="33" width="66" height="42" rx="20" fill="url(#visor)"/>
 <path d="M56 49v8m28-8v8" stroke="#c3fbff" stroke-width="6" stroke-linecap="round"/>
 <path d="M65 59q5 5 10 0" stroke="white" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+<g class="headset" stroke="var(--accent)" fill="none" stroke-width="5" stroke-linecap="round">
+<path d="M24 55C24 1 116 1 116 55v7q0 17-24 15"/>
+<path stroke-width="11" d="M24 51v12m92-12v12M89 77h5"/>
+</g>
 </g>
 <path d="M116 10q1 11 11 12-10 2-11 12-2-10-11-12 9-1 11-12" fill="#f9b553"/>
-<path d="M17 22q1 7 8 8-7 1-8 8-1-7-8-8 7-1 8-8" fill="#74b6fc"/>
+<path d="M17 22q1 7 8 8-7 1-8 8-1-7-8-8 7-1 8-8" fill="var(--mid)"/>
+<g class="parcel" transform="rotate(10 104 75)"><rect x="88" y="58" width="34" height="32" rx="6" fill="#ffcc86" stroke="#c48742"/><path d="M100 58h10v14l-5-3-5 3" fill="#fff2d2"/><path d="M94 83h8" stroke="#aa6d31" stroke-width="2.5" stroke-linecap="round"/></g>
 </svg>
-<h1>今天想做点什么？</h1>
+<h1>你好，我是<span id="agentName">设备助手</span></h1>
 <p id="intro">查设备、算续航，或记下接下来的任务。</p>
 </div>
 </section>
@@ -68,9 +83,9 @@
 <button id="send" aria-label="发送" disabled><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></div>
 </form>
 <div id="shortcuts">
+<button id="example" data-prompt="查询设备 A 并计算它的理论续航"><svg><use href="#agent-device"/></svg><span>设备续航</span></button>
 <button data-prompt="现在北京时间几点？"><svg><use href="#clock"/></svg>现在几点</button>
 <button data-prompt="现在天气怎么样？"><svg><use href="#sun"/></svg>查天气</button>
-<button id="example" data-prompt="查询设备 A 并计算它的理论续航"><svg><use href="#box"/></svg><span>设备续航</span></button>
 <button data-prompt="查看我的待办列表"><svg><use href="#check"/></svg>我的待办</button>
 </div>
 </div>

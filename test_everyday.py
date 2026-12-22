@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from datetime import datetime
+from html.parser import HTMLParser
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -129,6 +130,20 @@ class PageTests(unittest.TestCase):
     def post(self, action, text="", window="w"):
         return self.client.post("/api", json=dict(window=window, scene="device", action=action, text=text)).get_json()
 
+    @patch("webapp.live_config", return_value=("", "fixture"))
+    def test_agents_have_desktop_and_mobile_bars(self, _):
+        parser = _AgentButtons()
+        parser.feed(self.client.get("/").get_data(as_text=True))
+        labels = {"device": "设备助手", "shop": "电商助手", "support": "客服助手"}
+        for bar in ("agents", "mobileAgents"):
+            with self.subTest(bar=bar):
+                buttons = parser.bars[bar]
+                self.assertEqual(len(buttons), 3)
+                self.assertEqual({attrs["value"] for attrs, _ in buttons}, set(labels))
+                self.assertEqual(sum(attrs["aria-pressed"] == "true" for attrs, _ in buttons), 1)
+                for attrs, text in buttons:
+                    self.assertIn(labels[attrs["value"]], "".join(text))
+
     @patch("webapp.live_config", return_value=("private-test-secret", "test-model"))
     def test_page_and_reload(self, config):
         html = self.client.get("/").get_data(as_text=True)
@@ -146,3 +161,29 @@ class PageTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api", json={}, headers={"Origin": "https://other.test"}).status_code, 403)
         self.assertEqual(self.client.post("/api", data="hi").status_code, 415)
         self.assertEqual(self.client.post("/api", json={"window": "../"}).status_code, 400)
+
+
+class _AgentButtons(HTMLParser):
+    """只收集两个助手栏里的按钮和可见文字。"""
+    def __init__(self):
+        super().__init__()
+        self.bars = {"agents": [], "mobileAgents": []}
+        self.bar = self.text = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "div" and attrs.get("id") in self.bars:
+            self.bar = self.bars[attrs["id"]]
+        if tag == "button" and self.bar is not None and "agent" in attrs.get("class", "").split():
+            self.text = []
+            self.bar.append((attrs, self.text))
+
+    def handle_data(self, data):
+        if self.text is not None:
+            self.text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "button":
+            self.text = None
+        elif tag == "div":
+            self.bar = None
