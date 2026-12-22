@@ -5,6 +5,7 @@ import re
 import sqlite3
 import webbrowser
 from contextlib import closing
+from hashlib import sha256
 from pathlib import Path
 from threading import Thread
 from urllib.parse import urlsplit
@@ -50,6 +51,12 @@ def create_app(db="web.sqlite3", direct=False, model=None):
             abort(403)
         if request.method == "POST" and not request.is_json:
             abort(415)
+        if request.method == "POST" and not browser_id():
+            return jsonify(error="请允许本地 Cookie 并刷新页面"), 400
+
+    def browser_id():
+        value = request.cookies.get("mh_profile", "")
+        return value if re.fullmatch("[0-9a-f]{32}", value) else None
 
     @app.after_request
     def headers(response):
@@ -60,21 +67,22 @@ def create_app(db="web.sqlite3", direct=False, model=None):
     @app.get("/")
     def index():
         key, name = live_config()
-        response = make_response(render_template("index.html", configured=bool(key), model=name))
-        if not request.cookies.get("mh_profile"):
-            response.set_cookie("mh_profile", uuid4().hex, httponly=True, samesite="Strict",
+        current = browser_id()
+        owner = current or uuid4().hex
+        # 侧栏只需要稳定的存储键，不能把 HttpOnly Cookie 本身放进页面。
+        sidebar = sha256(owner.encode()).hexdigest()
+        response = make_response(render_template("index.html", configured=bool(key), model=name, sidebar=sidebar))
+        if not current:
+            response.set_cookie("mh_profile", owner, httponly=True, samesite="Strict",
                                 max_age=365 * 86400)
         return response
 
     @app.post("/api/memory")
     def memory():
-        browser_id = request.cookies.get("mh_profile")
-        if not browser_id:
-            return jsonify(error="请允许本地 Cookie 并刷新页面"), 400
         data = request.get_json()
         if not isinstance(data, dict):
             abort(400)
-        with closing(Session(db, "web", "", "live:profile", browser_id=browser_id)) as session:
+        with closing(Session(db, "web", "", "live:profile", browser_id=browser_id())) as session:
             if data.get("action") == "save" and set(data) == {"action", "nickname", "style"}:
                 try:
                     session.set_profile(data["nickname"], data["style"])
@@ -101,8 +109,7 @@ def create_app(db="web.sqlite3", direct=False, model=None):
         text = data.get("text")
         if action == "send" and (not isinstance(text, str) or not 0 < len(text.strip()) <= 4000):
             abort(400)
-        browser_id = request.cookies.get("mh_profile") or uuid4().hex
-        with closing(Session(db, "web", window, "live:" + scene, browser_id=browser_id)) as session:
+        with closing(Session(db, "web", window, "live:" + scene, browser_id=browser_id())) as session:
             error = None
             if action == "stop":
                 row = session.active()

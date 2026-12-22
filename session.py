@@ -11,7 +11,11 @@ def encode(value):
 
 class Session:
     def __init__(self, path, user, window, scenario, *, browser_id=None):
-        self.scope = encode([user, window, scenario])
+        # CLI 沿用三段键。网页的聊天、待办、检查点和操作回执共用浏览器边界。
+        scope = [user, window, scenario]
+        if browser_id is not None:
+            scope.append(browser_id)
+        self.scope = encode(scope)
         # 共享资料不按窗口或助手拆分。教学数据和联网数据仍然隔离。
         mode = scenario.partition(":")[0] if ":" in scenario else "local"
         self.profile_key = encode([user, mode, browser_id])

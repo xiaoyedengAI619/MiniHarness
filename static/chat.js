@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const main = document.querySelector("main");
-const storageKey = "mini-harness.chats";
+const storageKey = "mini-harness.chats." + document.documentElement.dataset.sidebar;
 const chats = JSON.parse(localStorage.getItem(storageKey) || "[]");
 const makeChat = scene => ({window: crypto.randomUUID(), scene, title: "新对话"});
 let chat = chats[0] || makeChat("device");
@@ -126,7 +126,7 @@ async function request(action, text) {
     navigation();
     render(data);
   } catch {
-    $("notice").textContent = "连接中断，请刷新页面核实待办和任务状态。";
+    $("notice").textContent = "请确认本地服务已启动、浏览器允许 Cookie，然后刷新页面核实任务状态。";
     if (text) $("question").value = text;
     if (action === "send" || action === "resume") $("feed").lastElementChild?.remove();
     layout();
