@@ -85,6 +85,17 @@ class ModelSettingsTests(unittest.TestCase):
         self.assertEqual(result.status_code, 400)
         self.assertNotIn(b"sensitive", result.data)
 
+    def test_injected_model_cannot_reuse_machine_credentials(self):
+        self.local.return_value = ("server-secret", "default")
+        self.local.reset_mock()
+        client = create_app(self.db, model=lambda *_: {"role": "assistant", "content": "ok"}).test_client()
+        self.assertEqual(client.get("/").status_code, 200)
+        self.assertEqual(client.post("/api/model", json={"action": "verify"}).status_code, 400)
+        explicit = client.post("/api/model", json={"action": "verify", "key": "fixture"})
+        self.assertEqual(explicit.status_code, 400)
+        self.local.assert_not_called()
+        self.fetch.assert_not_called()
+
     def test_offline_demo_is_isolated(self):
         with patch("webapp.make_live_model") as factory:
             for scene, expected in [("device", "4 小时"), ("shop", "258 元"), ("support", "未发送真实短信")]:

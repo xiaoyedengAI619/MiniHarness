@@ -4,7 +4,7 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 from context import build_context, cost
 from session import Session, encode
@@ -17,9 +17,6 @@ class MemoryTests(TestCase):
         self.addCleanup(tmp.cleanup)
         self.db = Path(tmp.name) / "test.sqlite3"
         self.model = Mock(return_value={"role": "assistant", "content": "收到"})
-        config = patch("webapp.live_config", return_value=("fixture", "test-model"))
-        config.start()
-        self.addCleanup(config.stop)
         self.web = create_app(self.db, model=self.model).test_client()
         self.page = self.web.get("/").get_data(as_text=True)
 

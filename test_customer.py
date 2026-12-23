@@ -21,6 +21,11 @@ class CustomerTests(unittest.TestCase):
                     sms.simulate_sms(role)
                 self.assertNotIn(str(role), str(caught.exception))
 
+    def test_assistant_names_match_the_selected_scenario(self):
+        for scene, name in [(device, "设备助手"), (shop, "电商助手"), (support, "客服助手")]:
+            with self.subTest(scene=scene.__name__):
+                self.assertTrue(scene.PROMPT.startswith(f"你是{name}。"))
+
     def test_three_roles_use_the_same_service(self):
         with patch("sms.simulate_sms", wraps=sms.simulate_sms) as service:
             for role in ("用户", "商家", "骑手"):
@@ -74,8 +79,7 @@ class CustomerTests(unittest.TestCase):
         self.assertEqual(receipts["right"]["data"]["role"], "骑手")
         self.assertTrue(receipts["right"]["data"]["simulated"])
 
-    @patch("webapp.live_config", return_value=("", "fixture"))
-    def test_web_support_and_shop_keep_separate_histories(self, _):
+    def test_web_support_and_shop_keep_separate_histories(self):
         with tempfile.TemporaryDirectory() as folder:
             client = create_app(Path(folder) / "web.db", model=support.demo_model).test_client()
             self.assertIn('value="support"', client.get("/").get_data(as_text=True))

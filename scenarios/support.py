@@ -9,7 +9,7 @@ from . import shop
 from .demo import request_tool
 
 HELP = "请检查信号和短信拦截记录，确认登录的是正确的客户端。请勿提供手机号或验证码。"
-PROMPT = (shop.PROMPT + " 你还负责登录问题。收不到验证码时只提供排查建议：" + HELP +
+PROMPT = ("你是客服助手。" + shop.ORDER_RULES + " 你还负责登录问题。收不到验证码时只提供排查建议：" + HELP +
           f" 仅支持模拟短信。明确要求模拟时调用 simulate_sms，角色限{'、'.join(sms.ROLES)}。"
           "缺少角色先询问。需要演示时可提示输入“模拟给骑手发送验证码”。"
           "成功后注明仅为预览，未发送真实短信。禁止索取或复述真实手机号和验证码。")

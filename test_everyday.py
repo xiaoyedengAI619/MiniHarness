@@ -130,8 +130,7 @@ class PageTests(unittest.TestCase):
     def post(self, action, text="", window="w"):
         return self.client.post("/api", json=dict(window=window, scene="device", action=action, text=text)).get_json()
 
-    @patch("webapp.live_config", return_value=("", "fixture"))
-    def test_agents_have_desktop_and_mobile_bars(self, _):
+    def test_agents_have_desktop_and_mobile_bars(self):
         parser = _AgentButtons()
         parser.feed(self.client.get("/").get_data(as_text=True))
         labels = {"device": "设备助手", "shop": "电商助手", "support": "客服助手"}
@@ -144,8 +143,7 @@ class PageTests(unittest.TestCase):
                 for attrs, text in buttons:
                     self.assertIn(labels[attrs["value"]], "".join(text))
 
-    @patch("webapp.live_config", return_value=("", "fixture"))
-    def test_history_toggles_pair_with_desktop_navs(self, _):
+    def test_history_toggles_pair_with_desktop_navs(self):
         parser = _AgentButtons()
         parser.feed(self.client.get("/").get_data(as_text=True))
         controls = {f"history-{role}" for role in ("device", "shop", "support")}
@@ -160,11 +158,10 @@ class PageTests(unittest.TestCase):
         self.assertNotIn("history", parser.ids)
         self.assertTrue(all(parser.ids.count(control) == 1 for control in controls))
 
-    @patch("webapp.live_config", return_value=("private-test-secret", "test-model"))
-    def test_page_and_reload(self, config):
+    def test_page_and_reload(self):
         html = self.client.get("/").get_data(as_text=True)
         self.assertIn("MiniHarness", html)
-        self.assertNotIn("private-test-secret", html)
+        self.assertIn("本地模拟模型", html)
         data = self.post("send", "添加 读书")
         self.assertEqual(data["messages"][0]["steps"], [{"name": "todo", "ok": True}])
         self.assertEqual(data["todos"][0]["content"], "读书")

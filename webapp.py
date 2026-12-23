@@ -48,6 +48,9 @@ def create_app(db="web.sqlite3", direct=False, model=None):
     verified = {}
 
     def config(owner):
+        # 注入的模型独立运行，测试和演示不能回退到本机的真实凭据。
+        if model is not None:
+            return None, "本地模拟模型"
         return overrides[owner] if owner in overrides else live_config()
 
     @app.before_request
@@ -101,6 +104,8 @@ def create_app(db="web.sqlite3", direct=False, model=None):
                 names = []
             return jsonify(configured=bool(current_key or model), model=name, temporary=owner in overrides,
                            models=names)
+        if model is not None:
+            return jsonify(error="使用注入模型时无法切换联网模型。"), 400
         if action not in ("verify", "apply") or not isinstance(data.get("key", ""), str):
             abort(400)
         supplied = data.get("key", "")
