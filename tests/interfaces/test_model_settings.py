@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 import httpx
 
-from agent import AgentError
-from llm import list_models
+from runtime.agent import AgentError
+from runtime.llm import list_models
 from webapp import create_app
 
 

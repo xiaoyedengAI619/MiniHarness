@@ -8,11 +8,11 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import Mock
 
-from agent import AgentError
+from runtime.agent import AgentError
+from runtime.session import Session
+from runtime.verify import check_request
 from scenarios.demo import request_tool
-from session import Session
-from tutorial import tutorial_model
-from verify import check_request
+from scenarios.tutorial import tutorial_model
 from webapp import create_app
 
 

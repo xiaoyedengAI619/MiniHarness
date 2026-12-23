@@ -2,10 +2,10 @@
 import json
 from time import monotonic, sleep
 
-from context import build_context
-from retry import failure_key, remember_failure, saved_failures, repeated_batch
-from tools import ToolRegistry
-from verify import check_request, checked_answer, visible_schemas
+from runtime.context import build_context
+from runtime.retry import failure_key, remember_failure, saved_failures, repeated_batch
+from runtime.verify import check_request, checked_answer, visible_schemas
+from tools.registry import ToolRegistry
 
 
 class AgentError(Exception):

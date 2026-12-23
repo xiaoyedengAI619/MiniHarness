@@ -2,9 +2,9 @@ import json
 import unittest
 from unittest.mock import Mock
 
-from agent import run_turn
-from test_agent import call, request
-from tools import ToolRegistry, Calculation, calculate
+from runtime.agent import run_turn
+from tests.helpers import call, request
+from tools.registry import ToolRegistry, Calculation, calculate
 
 
 class RegistryTests(unittest.TestCase):

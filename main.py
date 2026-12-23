@@ -4,14 +4,14 @@ import sqlite3
 import sys
 from contextlib import closing
 
-from agent import AgentError, run_turn
-from everyday import register_everyday
-from llm import make_live_model
-from planner import run_request
+from runtime.agent import AgentError, run_turn
+from runtime.llm import make_live_model
+from runtime.planner import run_request
+from runtime.session import Session
 from scenarios.config import RULES, SCENARIOS
-from session import Session
-from todo import register_todo
-from tutorial import scenario_tutorial
+from scenarios.tutorial import scenario_tutorial
+from tools.everyday import register_everyday
+from tools.todo import register_todo
 
 
 def main():

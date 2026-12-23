@@ -5,12 +5,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from agent import AgentError
-from planner import run_request
+from runtime.agent import AgentError
+from runtime.planner import run_request
+from runtime.session import Session
 from scenarios.demo import request_tool
-from session import Session
-from todo import register_todo
-from tools import calculator_registry
+from tools.registry import calculator_registry
+from tools.todo import register_todo
 from webapp import create_app
 
 

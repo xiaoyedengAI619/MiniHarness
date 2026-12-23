@@ -15,13 +15,13 @@ import httpx
 from flask import Flask, abort, jsonify, make_response, render_template, request
 from werkzeug.serving import make_server
 
-from agent import AgentError, run_turn
-from planner import run_request
-from everyday import register_everyday
-from llm import list_models, live_config, make_live_model
+from runtime.agent import AgentError, run_turn
+from runtime.llm import list_models, live_config, make_live_model
+from runtime.planner import run_request
+from runtime.session import Session
 from scenarios.config import RULES, SCENARIOS
-from session import Session
-from todo import register_todo
+from tools.everyday import register_everyday
+from tools.todo import register_todo
 
 
 def public_messages(turns):
@@ -41,7 +41,7 @@ def public_messages(turns):
 
 
 def create_app(db="web.sqlite3", direct=False, model=None):
-    app = Flask(__name__)
+    app = Flask(__name__, template_folder="web/templates", static_folder="web/static")
     app.config.update(TRUSTED_HOSTS=["127.0.0.1", "localhost"], MAX_CONTENT_LENGTH=32768)
     # 仅当前服务进程持有临时配置。不同浏览器不能共用同一个带凭据的模型客户端。
     overrides = {}

@@ -5,13 +5,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from agent import AgentError, run_turn
-from context import build_context, cost
+from runtime.agent import AgentError, run_turn
+from runtime.context import build_context, cost
+from runtime.session import Session
 from scenarios.demo import request_tool
-from session import Session
-from todo import register_todo
-from tools import calculator_registry
-from tutorial import tutorial_model, scenario_tutorial
+from scenarios.tutorial import tutorial_model, scenario_tutorial
+from tools.registry import calculator_registry
+from tools.todo import register_todo
 
 
 class PersistenceTests(unittest.TestCase):
@@ -125,7 +125,7 @@ class PersistenceTests(unittest.TestCase):
         other = sqlite3.connect(self.path)
         self.addCleanup(other.close)
         other.execute("BEGIN IMMEDIATE")
-        with patch("session.time.sleep") as wait:
+        with patch("runtime.session.time.sleep") as wait:
             with self.assertRaises(sqlite3.OperationalError):
                 self.s.write(turn, "t", dict(action="add", content="x"))
             self.assertEqual(wait.call_count, 2)

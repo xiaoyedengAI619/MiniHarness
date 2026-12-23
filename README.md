@@ -44,7 +44,7 @@ python -X utf8 main.py
 
 ```sh
 python -X utf8 main.py --scenario device --verbose
-python -X utf8 -m unittest -v test_acceptance
+python -X utf8 -m unittest -v tests.test_acceptance
 python -X utf8 -m unittest
 ```
 
@@ -60,9 +60,20 @@ python -X utf8 main.py --scenario device --chat --window A
 
 ## 架构
 
+### 目录导航
+
+| 目录 | 内容 |
+| --- | --- |
+| [runtime/](runtime/) | Agent 循环、模型适配、任务规划、上下文和会话管理 |
+| [tools/](tools/) | 工具注册表、计算器、待办、时间、天气和短信预览 |
+| [scenarios/](scenarios/) | 设备、电商、客服三个助手的提示词、工具组合和离线示例 |
+| [web/](web/) | 网页模板、样式和交互脚本 |
+| [tests/](tests/) | [验收测试](tests/test_acceptance.py)、[运行时](tests/engine/)、[工具与场景](tests/features/)、[接口与网页](tests/interfaces/) |
+| [docs/](docs/) | 架构设计与实验记录 |
+
 ### 一轮对话如何执行
 
-[网页](webapp.py)和[命令行](main.py)按[场景](scenarios/config.py)创建工具注册表，将当前会话交给 [agent.drive](agent.py)。以设备 A 为例，一轮对话可能经过三次模型请求。
+[网页](webapp.py)和[命令行](main.py)按[场景](scenarios/config.py)创建工具注册表，将当前会话交给 [agent.drive](runtime/agent.py)。以设备 A 为例，一轮对话可能经过三次模型请求。
 
 ```text
 用户问续航
@@ -71,11 +82,11 @@ python -X utf8 main.py --scenario device --chat --window A
   └─ 第三次请求 → 模型给出最终回答     → 保存本轮，返回“约 4 小时”
 ```
 
-[模型适配器](llm.py)解析回复。[工具注册表](tools.py)提供工具名称、描述和参数 Schema，并在执行时校验参数。[意图检查](verify.py)针对待办写入、天气城市和短信角色等核对原始请求。程序先检查整批调用是否超出预算，再逐项执行，按调用编号把结果交回模型。普通轮次默认最多请求模型 8 次、处理 12 条工具调用。
+[模型适配器](runtime/llm.py)解析回复。[工具注册表](tools/registry.py)提供工具名称、描述和参数 Schema，并在执行时校验参数。[意图检查](runtime/verify.py)针对待办写入、天气城市和短信角色等核对原始请求。程序先检查整批调用是否超出预算，再逐项执行，按调用编号把结果交回模型。普通轮次默认最多请求模型 8 次、处理 12 条工具调用。
 
 ### 什么时候读取记忆
 
-开始或恢复一轮对话时，[Session](session.py)读取当前会话已完成的历史。每次请求模型前，[context.py](context.py)重新组装消息，顺序如下。
+开始或恢复一轮对话时，[Session](runtime/session.py)读取当前会话已完成的历史。每次请求模型前，[context.py](runtime/context.py)重新组装消息，顺序如下。
 
 ```text
 系统提示 → 较早轮次的摘录 → 近期完整对话 → 本轮用户输入、工具请求和回执
@@ -87,8 +98,8 @@ python -X utf8 main.py --scenario device --chat --window A
 
 ### 中断恢复和长任务
 
-工具执行前保存调用编号，每完成一项就保存回执。恢复时跳过已有回执的调用。[待办写入](todo.py)与对应回执在同一个 SQLite 事务里提交。即使提交后、更新对话前程序退出，重放同一操作编号和相同参数也能取回原结果。网页可点「继续执行」，结束该轮不会撤销已提交的写入。
+工具执行前保存调用编号，每完成一项就保存回执。恢复时跳过已有回执的调用。[待办写入](tools/todo.py)与对应回执在同一个 SQLite 事务里提交。即使提交后、更新对话前程序退出，重放同一操作编号和相同参数也能取回原结果。网页可点「继续执行」，结束该轮不会撤销已提交的写入。
 
-在联网对话中输入 `/plan 先用计算器算 17 × 23，再把结果加 9`，可启用[分步执行](planner.py)。首次规划不给模型工具，之后各步骤按顺序复用同一个循环。只有尚未使用工具且明确报告任务过于复杂的步骤可以继续拆分。整份计划默认最多请求模型 50 次、处理 100 条工具调用。
+在联网对话中输入 `/plan 先用计算器算 17 × 23，再把结果加 9`，可启用[分步执行](runtime/planner.py)。首次规划不给模型工具，之后各步骤按顺序复用同一个循环。只有尚未使用工具且明确报告任务过于复杂的步骤可以继续拆分。整份计划默认最多请求模型 50 次、处理 100 条工具调用。
 
-更多设计取舍和实验见[架构说明](ARCHITECTURE.md)。
+更多设计取舍和实验见[架构说明](docs/ARCHITECTURE.md)。

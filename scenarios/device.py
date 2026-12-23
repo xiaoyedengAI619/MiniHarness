@@ -3,8 +3,8 @@ import json
 
 from pydantic import Field
 
-from agent import AgentError
-from tools import Arguments, ToolError, calculator_registry
+from runtime.agent import AgentError
+from tools.registry import Arguments, ToolError, calculator_registry
 from .demo import request_tool
 
 PROMPT = ("你是设备助手。用 search 查设备，用 calculator 计算理论续航（Wh 除以 W）。"

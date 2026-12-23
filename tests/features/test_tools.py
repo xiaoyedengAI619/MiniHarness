@@ -2,10 +2,10 @@ import json
 import unittest
 from unittest.mock import patch
 
-from test_support import run_shop
-from scenarios.shop import demo_model
 from scenarios.shop import ORDERS, Search, build_registry
-from tools import ToolRegistry
+from scenarios.shop import demo_model
+from tests.helpers import run_shop
+from tools.registry import ToolRegistry
 
 
 def invoke(name, **args):

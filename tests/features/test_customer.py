@@ -4,11 +4,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-import sms
-from agent import run_turn
+from runtime.agent import run_turn
 from scenarios import device, shop, support
 from scenarios.demo import request_tool
-from tutorial import scenario_tutorial
+from scenarios.tutorial import scenario_tutorial
+from tools import sms
 from webapp import create_app
 
 
@@ -27,7 +27,7 @@ class CustomerTests(unittest.TestCase):
                 self.assertTrue(scene.PROMPT.startswith(f"你是{name}。"))
 
     def test_three_roles_use_the_same_service(self):
-        with patch("sms.simulate_sms", wraps=sms.simulate_sms) as service:
+        with patch("tools.sms.simulate_sms", wraps=sms.simulate_sms) as service:
             for role in ("用户", "商家", "骑手"):
                 answer = run_turn(f"模拟给{role}发送验证码", scenario_tutorial("support"),
                                   registry=support.build_registry(), system_prompt=support.PROMPT,
@@ -48,7 +48,7 @@ class CustomerTests(unittest.TestCase):
         policy = registry.execute({"name": "search", "arguments": '{"kind":"policy","query":"退货"}'})
         self.assertIn("七天", policy["data"]["text"])
 
-    @patch("sms.simulate_sms")
+    @patch("tools.sms.simulate_sms")
     def test_unrequested_or_wrong_role_blocked_even_if_model_calls_tool(self, service):
         for text in ("没收到验证码怎么办？", "不要模拟给商家发送验证码", "模拟给骑手发送验证码"):
             model = Mock(side_effect=[request_tool("m1", "simulate_sms", role="商家"),
@@ -60,7 +60,7 @@ class CustomerTests(unittest.TestCase):
             self.assertEqual(json.loads(messages[-1]["content"])["error"], "intent_mismatch")
         service.assert_not_called()
 
-    @patch("sms.simulate_sms", wraps=sms.simulate_sms)
+    @patch("tools.sms.simulate_sms", wraps=sms.simulate_sms)
     def test_wrong_sms_role_is_corrected_before_the_only_real_call(self, service):
         model = Mock(side_effect=[
             request_tool("wrong", "simulate_sms", role="商家"),

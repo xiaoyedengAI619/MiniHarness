@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import httpx
 from pydantic import Field
 
-from tools import Arguments, ToolError
+from tools.registry import Arguments, ToolError
 
 
 class ClockArgs(Arguments):

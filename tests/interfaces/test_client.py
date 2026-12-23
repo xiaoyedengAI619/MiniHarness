@@ -3,14 +3,20 @@ import importlib.util
 import json
 import os
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from test_support import run_shop
-from llm import live_config, make_live_model
+from runtime.llm import live_config, make_live_model
+from tests.helpers import run_shop
 
 
 @unittest.skipUnless(importlib.util.find_spec("dotenv"), "未安装可选配置依赖")
 class ConfigTests(unittest.TestCase):
+    def test_dotenv_path_is_the_project_root(self):
+        with patch("dotenv.dotenv_values", return_value={}) as load:
+            live_config()
+        self.assertEqual(load.call_args.args[0], Path(__file__).resolve().parents[2] / ".env")
+
     def test_local_config_and_environment_precedence(self):
         fake = {"DEEPSEEK_API_KEY": "fixture", "DEEPSEEK_MODEL": "test-model"}
         with patch("dotenv.dotenv_values", return_value=fake), patch.dict(os.environ, {}, clear=True):
@@ -26,7 +32,7 @@ class ClientTests(unittest.TestCase):
     def test_sdk_timeout_retries_once_but_http_error_does_not(self):
         import httpx
         from openai import OpenAI
-        from agent import AgentError, ModelTimeout
+        from runtime.agent import AgentError, ModelTimeout
 
         def respond(request):
             calls.append(request)
@@ -37,9 +43,9 @@ class ClientTests(unittest.TestCase):
         for timeout, error, count in [(True, ModelTimeout, 2), (False, AgentError, 1)]:
             calls = []
             with (self.subTest(timeout=timeout), httpx.Client(transport=httpx.MockTransport(respond)) as http,
-                  patch("llm.live_config", return_value=("fixture", "test")),
+                  patch("runtime.llm.live_config", return_value=("fixture", "test")),
                   patch("openai.OpenAI", side_effect=lambda **kw: OpenAI(http_client=http, **kw)),
-                  patch("agent.sleep")):
+                  patch("runtime.agent.sleep")):
                 with self.assertRaises(error):
                     run_shop("测试", make_live_model())
                 self.assertEqual(len(calls), count)
@@ -71,7 +77,7 @@ class ClientTests(unittest.TestCase):
             })
 
         with httpx.Client(transport=httpx.MockTransport(respond)) as http:
-            with patch("llm.live_config", return_value=("offline-placeholder", "deepseek-flash")):
+            with patch("runtime.llm.live_config", return_value=("offline-placeholder", "deepseek-flash")):
                 with patch("openai.OpenAI", side_effect=lambda **kw: OpenAI(http_client=http, **kw)):
                     model = make_live_model()
                     self.assertEqual(run_shop("两件单价129元的商品一共多少钱？", model), "共 258 元")

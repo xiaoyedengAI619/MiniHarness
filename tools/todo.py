@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import Field, field_validator, model_validator
 
-from tools import Arguments
+from tools.registry import Arguments
 
 
 class Todo(Arguments):

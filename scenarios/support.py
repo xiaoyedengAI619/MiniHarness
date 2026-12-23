@@ -1,10 +1,10 @@
 """客服场景。订单查询沿用电商工具，验证码仅做模拟。"""
 import json
 
-import sms
-from agent import AgentError
-from tools import Arguments
-from verify import requested_sms_role
+from runtime.agent import AgentError
+from runtime.verify import requested_sms_role
+from tools import sms
+from tools.registry import Arguments
 from . import shop
 from .demo import request_tool
 

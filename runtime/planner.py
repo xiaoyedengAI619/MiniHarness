@@ -2,10 +2,10 @@
 import json
 import re
 
-from agent import AgentError, drive, run_turn
-from task_policy import can_split, classify_error
-from tools import ToolRegistry
-from verify import check_request
+from runtime.agent import AgentError, drive, run_turn
+from runtime.task_policy import can_split, classify_error
+from runtime.verify import check_request
+from tools.registry import ToolRegistry
 
 
 PLAN = """你负责拆解任务，只规划，不执行。只输出 JSON 对象 {"tasks":["子任务一","子任务二"]}。

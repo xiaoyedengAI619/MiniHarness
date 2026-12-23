@@ -6,12 +6,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 
-from agent import AgentError, run_turn
-from context import build_context, cost
+from runtime.agent import AgentError, run_turn
+from runtime.context import build_context, cost
+from runtime.session import Session
 from scenarios.demo import request_tool
-from session import Session
-from todo import register_todo
-from tools import calculator_registry
+from tools.registry import calculator_registry
+from tools.todo import register_todo
 
 
 def answer(text):

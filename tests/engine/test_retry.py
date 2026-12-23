@@ -4,11 +4,11 @@ from contextlib import closing
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from agent import AgentError, ModelTimeout, run_turn
-from session import Session
-from test_agent import call, request
-from todo import register_todo
-from tools import calculator_registry
+from runtime.agent import AgentError, ModelTimeout, run_turn
+from runtime.session import Session
+from tests.helpers import call, request
+from tools.registry import calculator_registry
+from tools.todo import register_todo
 
 
 BAD = '{"op":"div","a":1,"b":0}'
@@ -82,7 +82,7 @@ class RetryTests(TestCase):
             self.assertEqual(self.registry.execute.call_args.kwargs["call"], "c")
 
     def test_timeout_after_write_never_repeats_write(self):
-        with closing(Session(":memory:", "u", "w", "test")) as session, patch("agent.sleep"):
+        with closing(Session(":memory:", "u", "w", "test")) as session, patch("runtime.agent.sleep"):
             register_todo(self.registry, session)
             add = request(call('{"action":"add","content":"学习"}', "todo"))
             model = Mock(side_effect=[add, ModelTimeout("timeout"), ANSWER])
@@ -92,7 +92,7 @@ class RetryTests(TestCase):
             self.assertEqual(session.db.execute("SELECT steps FROM turns").fetchone()[0], 3)
 
     def test_timeout_retry_is_bounded_by_steps(self):
-        with patch("agent.sleep"):
+        with patch("runtime.agent.sleep"):
             for limit, expected in [(1, 1), (8, 2)]:
                 model = Mock(side_effect=ModelTimeout("timeout"))
                 with self.assertRaises(ModelTimeout):

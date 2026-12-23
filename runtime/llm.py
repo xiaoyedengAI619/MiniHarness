@@ -3,7 +3,7 @@ import os
 import re
 from pathlib import Path
 
-from agent import AgentError, ModelTimeout
+from runtime.agent import AgentError, ModelTimeout
 
 
 def parse_message(message):
@@ -17,7 +17,7 @@ def parse_message(message):
 def live_config():
     from dotenv import dotenv_values
 
-    values = dotenv_values(Path(__file__).with_name(".env"), encoding="utf-8-sig", interpolate=False)
+    values = dotenv_values(Path(__file__).resolve().parents[1] / ".env", encoding="utf-8-sig", interpolate=False)
     key = os.getenv("DEEPSEEK_API_KEY") or values.get("DEEPSEEK_API_KEY")
     model = os.getenv("DEEPSEEK_MODEL") or values.get("DEEPSEEK_MODEL") or "deepseek-flash"
     return key, model

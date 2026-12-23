@@ -3,8 +3,8 @@ import json
 import re
 from decimal import Decimal, DecimalException
 
-from sms import ROLES
-from tools import OPS
+from tools.registry import OPS
+from tools.sms import ROLES
 
 NUMBER = r"([+-]?\d+(?:\.\d+)?)"
 BINARY = re.compile(rf"\s*{NUMBER}\s*([+\-*/×÷])\s*{NUMBER}\s*[=？?]?\s*")

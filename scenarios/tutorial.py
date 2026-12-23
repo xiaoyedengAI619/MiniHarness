@@ -1,9 +1,9 @@
 """固定指令测试替身，仅用于本地学习工具调用和恢复。"""
 import json
 
-from scenarios.demo import request_tool
+from runtime.verify import requested_sms_role
 from scenarios import device, support
-from verify import requested_sms_role
+from scenarios.demo import request_tool
 
 
 def scenario_tutorial(name):

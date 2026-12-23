@@ -2,18 +2,9 @@ import json
 import unittest
 from unittest.mock import Mock
 
-from agent import AgentError
-from test_support import run_shop
+from runtime.agent import AgentError
 from scenarios.shop import demo_model
-
-
-def call(args, name="calculator", call_id="c1"):
-    return {"id": call_id, "type": "function",
-            "function": {"name": name, "arguments": args}}
-
-
-def request(*calls):
-    return {"role": "assistant", "content": None, "tool_calls": list(calls)}
+from tests.helpers import call, request, run_shop
 
 
 class LoopTests(unittest.TestCase):

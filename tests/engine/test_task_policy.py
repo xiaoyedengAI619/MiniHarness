@@ -2,7 +2,7 @@
 
 import unittest
 
-from task_policy import can_split, classify_error
+from runtime.task_policy import can_split, classify_error
 
 
 class ClassifyErrorTests(unittest.TestCase):

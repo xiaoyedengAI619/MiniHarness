@@ -6,8 +6,8 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import Mock
 
-from context import build_context, cost
-from session import Session, encode
+from runtime.context import build_context, cost
+from runtime.session import Session, encode
 from webapp import create_app
 
 
