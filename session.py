@@ -16,14 +16,9 @@ class Session:
         if browser_id is not None:
             scope.append(browser_id)
         self.scope = encode(scope)
-        # 共享资料不按窗口或助手拆分。教学数据和联网数据仍然隔离。
-        mode = scenario.partition(":")[0] if ":" in scenario else "local"
-        self.profile_key = encode([user, mode, browser_id])
         self.db = sqlite3.connect(path, timeout=0.25)
         self.db.row_factory = sqlite3.Row
         self.db.executescript("""
-            CREATE TABLE IF NOT EXISTS profiles(
-                owner TEXT PRIMARY KEY, nickname TEXT NOT NULL, style TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS turns(
                 id TEXT PRIMARY KEY, scope TEXT NOT NULL, messages TEXT NOT NULL,
                 steps INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'active');
@@ -42,27 +37,6 @@ class Session:
 
     def close(self):
         self.db.close()
-
-    def profile(self):
-        row = self.db.execute("SELECT nickname,style FROM profiles WHERE owner=?",
-                              (self.profile_key,)).fetchone()
-        return {k: value for k, value in dict(row).items() if value} if row else {}
-
-    def set_profile(self, nickname="", style=""):
-        if not isinstance(nickname, str) or not isinstance(style, str):
-            raise ValueError("记忆字段必须是文字")
-        nickname = nickname.strip()
-        if len(nickname) > 24 or any(not (c.isalnum() or c in " _-·") for c in nickname):
-            raise ValueError("昵称限 24 字，可用中英文、数字、空格和 _ - ·")
-        if style not in ("", "简洁", "详细", "分步骤"):
-            raise ValueError("回答风格可选简洁、详细或分步骤")
-        with self.db:
-            if nickname or style:
-                self.db.execute("INSERT INTO profiles(owner,nickname,style) VALUES(?,?,?) "
-                                "ON CONFLICT(owner) DO UPDATE SET nickname=excluded.nickname, style=excluded.style",
-                                (self.profile_key, nickname, style))
-            else:
-                self.db.execute("DELETE FROM profiles WHERE owner=?", (self.profile_key,))
 
     def active(self):
         return self.db.execute("SELECT * FROM turns WHERE scope=? AND state='active'",

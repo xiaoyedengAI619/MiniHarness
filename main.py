@@ -14,22 +14,6 @@ from todo import register_todo
 from tutorial import scenario_tutorial
 
 
-def memory_command(session, text):
-    fields = {"昵称": "nickname", "风格": "style"}
-    parts = text.split(maxsplit=2)
-    profile = session.profile()
-    if len(parts) == 3 and parts[0] == "/memory" and parts[1] in fields:
-        profile[fields[parts[1]]] = parts[2]
-        session.set_profile(**profile)
-    elif len(parts) == 2 and parts[0] == "/forget" and parts[1] in fields:
-        profile.pop(fields[parts[1]], None)
-        session.set_profile(**profile)
-    elif parts != ["/memory"]:
-        return "示例：/memory 昵称 小夜灯、/memory 风格 分步骤、/forget 昵称、/forget 风格"
-    return (f"昵称：{profile.get('nickname', '未设置')} · 风格：{profile.get('style', '默认')}。"
-            "保存后跨窗口共享，联网提问时会发给模型。")
-
-
 def main():
     if len(sys.argv) == 1:
         from webapp import serve
@@ -81,7 +65,7 @@ def main():
             register_everyday(registry, args.direct)
         options.update(session=session, system_prompt=scenario.PROMPT + RULES, verify=not offline)
         if args.chat:
-            print("联网聊天 · /plan 分步任务 · /memory 个人记忆 · /exit 退出 · /resume 续跑 · /trace 日志")
+            print("联网聊天 · /plan 分步任务 · /exit 退出 · /resume 续跑 · /trace 日志")
             while True:
                 try:
                     text = input("用户 > ").strip()
@@ -96,11 +80,9 @@ def main():
                     continue
                 if not text:
                     continue
+                # 旧命令可能带有个人信息，不能当作普通聊天发送。
                 if text.split()[0] in ("/memory", "/forget"):
-                    try:
-                        print(memory_command(session, text))
-                    except ValueError as exc:
-                        print(exc)
+                    print("已移除跨对话设置，这条命令未发送给模型。")
                     continue
                 if text == "/resume" and not session.active():
                     print("没有中断的任务，直接输入问题即可继续聊天。")

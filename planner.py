@@ -173,7 +173,7 @@ def run_request(text, model, *, session, registry, system_prompt, verify=True, m
                 drive(model, registry=ToolRegistry() if planning else registry,
                       system_prompt=PLAN if planning else system_prompt + "\n" + EXECUTE,
                       messages=task["messages"], intent=goal, history=history, steps=task["steps"],
-                      turn=turn, checkpoint=checkpoint, profile=session.profile(), trace=trace,
+                      turn=turn, checkpoint=checkpoint, trace=trace,
                       max_steps=min(plan["steps"], remaining),
                       max_tools=0 if planning else min(plan["tools"], tools_left),
                       budget=budget, verify=True, call_prefix=task["id"] + ":", guard=plan_guard)

@@ -62,12 +62,12 @@ def run_turn(text, model, *, registry: ToolRegistry, system_prompt: str,
 
     return drive(model, registry=registry, system_prompt=system_prompt, messages=messages,
                  intent=messages[0]["content"], history=history, steps=steps, turn=turn,
-                 checkpoint=session.save if session else None, profile=session.profile() if session else None,
+                 checkpoint=session.save if session else None,
                  max_steps=max_steps, max_tools=max_tools, trace=trace, budget=budget, verify=verify)
 
 
 def drive(model, *, registry, system_prompt, messages, intent, history, steps, turn, checkpoint,
-          profile, max_steps, max_tools, trace, budget, verify, call_prefix="", guard=check_request):
+          max_steps, max_tools, trace, budget, verify, call_prefix="", guard=check_request):
     """普通轮次和计划子任务共用这个循环。intent 始终来自用户原话。"""
     def save(state="active"):
         if checkpoint:
@@ -114,7 +114,7 @@ def drive(model, *, registry, system_prompt, messages, intent, history, steps, t
         if repeated_batch(messages):
             stop("本批全部重复了之前的错误，已停止。请核对已完成的操作，再调整输入。")
         try:
-            context = build_context(system_prompt, history, messages, budget, profile=profile)
+            context = build_context(system_prompt, history, messages, budget)
         except ValueError as exc:
             raise AgentError(str(exc)) from exc
         steps += 1

@@ -140,21 +140,6 @@ def create_app(db="web.sqlite3", direct=False, model=None):
                           system_prompt=scenario.PROMPT, trace=trace.append)
         return jsonify(question=question, answer=answer, trace=trace)
 
-    @app.post("/api/memory")
-    def memory():
-        data = request.get_json()
-        if not isinstance(data, dict):
-            abort(400)
-        with closing(Session(db, "web", "", "live:profile", browser_id=browser_id())) as session:
-            if data.get("action") == "save" and set(data) == {"action", "nickname", "style"}:
-                try:
-                    session.set_profile(data["nickname"], data["style"])
-                except ValueError as exc:
-                    return jsonify(error=str(exc)), 400
-            elif data != {"action": "load"}:
-                abort(400)
-            return jsonify(profile=session.profile())
-
     @app.post("/api")
     def api():
         data = request.get_json()

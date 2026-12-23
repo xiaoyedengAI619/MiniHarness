@@ -58,6 +58,11 @@ class ChatTests(unittest.TestCase):
         output = self.chat("你好", KeyboardInterrupt())
         self.assertNotIn("Traceback", output)
 
+    def test_removed_commands_stay_local(self):
+        with patch("main.run_request") as run:
+            self.chat("/memory 昵称 小灯", "/forget 昵称")
+        run.assert_not_called()
+
     def test_trace_toggle(self):
         output = self.chat("17 × 23", "/trace", "17 × 23", verbose=True)
         self.assertEqual(output.count("391"), 2)

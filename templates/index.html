@@ -37,7 +37,6 @@
 <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
 <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
 <symbol id="menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
-<symbol id="memoryIcon" viewBox="0 0 24 24"><path d="M12 6a4 4 0 0 0-8 1 5 5 0 0 0 0 9 4 4 0 0 0 8 2V6a4 4 0 0 1 8 1 5 5 0 0 1 0 9 4 4 0 0 1-8 2M4 7q3 0 3 3m13-3q-3 0-3 3M8 15q4 0 4-4m4 4q-4 0-4-4"/></symbol>
 {% include "agent_icons.html" %}
 </defs></svg>
 <div id="shade" hidden></div>
@@ -52,7 +51,6 @@
 <header>
 <button id="menuButton" aria-label="打开对话列表" aria-controls="sidebar" aria-expanded="false"><svg><use href="#menu"/></svg></button>
 <div id="currentAgent" aria-live="polite"><span class="badge"><svg aria-hidden="true"><use href="#agent-device"/></svg></span><strong>设备助手</strong></div>
-<button id="memoryButton" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#memoryIcon"/></svg>记忆</button>
 <button id="tasks"><svg><use href="#check"/></svg>待办 <span id="count">0</span></button>
 </header>
 {{ agent_buttons('mobileAgents') }}
@@ -107,15 +105,4 @@
 </main>
 {% include "model_settings.html" %}
 <dialog id="drawer"><div class="heading">本次对话的待办<button id="close" aria-label="关闭">×</button></div><div id="list"></div></dialog>
-<dialog id="memory" aria-labelledby="memoryTitle">
-<div class="heading"><span id="memoryTitle">跨对话记忆</span><button id="memoryClose" aria-label="关闭记忆设置">×</button></div>
-<p>仅在这个浏览器的对话间共享。保存后，提问时会将以下资料发给模型。</p>
-<form id="memoryForm">
-<label>怎么称呼你<input id="nickname" autocomplete="off" maxlength="24" placeholder="留空即不保存昵称"></label>
-<label>回答风格<select id="style"><option value="">默认</option><option>简洁</option><option>详细</option><option>分步骤</option></select></label>
-<small>清空昵称、将风格改回默认再保存，即可删除记忆。原有聊天记录不变。</small>
-<div id="memoryError" role="alert"></div>
-<div class="toolbar"><button type="button" id="clearMemory">清空两项</button><button id="saveMemory">保存设置</button></div>
-</form>
-</dialog>
 </body></html>
