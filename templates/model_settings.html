@@ -1,0 +1,56 @@
+<dialog id="modelSettings" class="settings" aria-labelledby="settingsTitle" aria-describedby="connectionStatus">
+  <div class="settings-head">
+    <div>
+      <h2 id="settingsTitle">模型设置</h2>
+      <p id="connectionStatus">尚未连接 DeepSeek，可先免 Key 体验。</p>
+    </div>
+    <button type="button" id="closeSettings" aria-label="关闭模型设置">×</button>
+  </div>
+
+  <div class="settings-field">
+    <div class="key-label"><label for="apiKey">DeepSeek API Key</label>
+      <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer">到官网获取 ↗</a>
+    </div>
+    <div class="settings-row">
+      <input id="apiKey" type="password" autocomplete="off" maxlength="256"
+             spellcheck="false" autocapitalize="off" placeholder="sk-…" aria-describedby="keyHint">
+      <button type="button" id="verifyKey">验证并获取模型</button>
+    </div>
+  </div>
+
+  <div class="settings-field">
+    <label for="modelChoice">模型</label>
+    <div class="settings-row">
+      <select id="modelChoice" disabled>
+        <option value="">请先验证 Key</option>
+      </select>
+      <button type="button" id="applyModel" disabled>使用此模型</button>
+    </div>
+  </div>
+
+  <div id="settingsFeedback" role="status"></div>
+
+  <ul id="keyHint" class="settings-hint">
+    <li>此处填写的 Key 只在本机服务内存中临时使用。请勿粘贴到聊天框。</li>
+    <li>验证只向 DeepSeek 请求模型列表。联网聊天可能产生费用。</li>
+  </ul>
+
+  <div class="settings-actions">
+    <button type="button" id="offlineDemo">免 Key 体验</button>
+    <button type="button" id="resetModel" hidden>清除临时配置</button>
+  </div>
+</dialog>
+<dialog id="demoPanel" aria-labelledby="demoTitle">
+  <div class="settings-head">
+    <div><h2 id="demoTitle">免 Key 体验</h2><p>预设模型回复 · 本地工具实际运行 · 不保存到对话</p></div>
+    <button type="button" id="closeDemo" aria-label="关闭演示">×</button>
+  </div>
+  <div class="demo-tabs" role="group" aria-label="选择演示">
+    <button value="device">设备续航</button><button value="shop">订单查询</button><button value="support">短信预览</button>
+  </div>
+  <div id="demoResult" aria-live="polite">
+    <p id="demoQuestion"></p><strong id="demoAnswer"></strong>
+    <pre id="demoTrace"></pre>
+  </div>
+  <button id="demoConnect">连接 DeepSeek</button>
+</dialog>

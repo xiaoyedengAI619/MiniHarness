@@ -1,5 +1,6 @@
 """真实模型适配器。"""
 import os
+import re
 from pathlib import Path
 
 from agent import AgentError, ModelTimeout
@@ -22,9 +23,43 @@ def live_config():
     return key, model
 
 
-def make_live_model(*, direct=False):
+def list_models(key, *, direct=False):
+    """只向固定的 DeepSeek 地址验证凭据，不发送聊天内容或生成回答。"""
+    import httpx
+
+    if not isinstance(key, str) or not re.fullmatch(r"[!-~]{1,256}", key):
+        raise AgentError("请填写有效的 DeepSeek API Key，不能包含空格或换行。")
     try:
-        key, model = live_config()
+        response = httpx.get("https://api.deepseek.com/models",
+                             headers={"Authorization": "Bearer " + key},
+                             trust_env=not direct, follow_redirects=False, timeout=10)
+    except (httpx.HTTPError, ImportError):
+        raise AgentError("连接 DeepSeek 失败，请检查网络后重试。") from None
+    if response.status_code in (401, 403):
+        raise AgentError("验证失败，请检查 Key 是否有效、是否具有访问权限。")
+    if response.status_code == 429:
+        raise AgentError("请求过于频繁，请稍后再试。")
+    if response.status_code != 200:
+        raise AgentError("暂时无法读取模型列表，请稍后重试。")
+    try:
+        payload = response.json()
+    except (ValueError, RecursionError):
+        raise AgentError("模型列表响应格式异常。") from None
+    rows = payload.get("data") if isinstance(payload, dict) else None
+    names = []
+    if isinstance(rows, list):
+        for row in rows:
+            name = row.get("id") if isinstance(row, dict) else None
+            if isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", name) and name != key:
+                names.append(name)
+    if not names:
+        raise AgentError("没有获取到可用模型，请检查账号权限。")
+    return list(dict.fromkeys(names))
+
+
+def make_live_model(*, direct=False, config=None):
+    try:
+        key, model = config if config is not None else live_config()
         from openai import APIError, APITimeoutError, OpenAI
     except ImportError:
         raise AgentError("请先运行 python -m pip install -r requirements.txt") from None

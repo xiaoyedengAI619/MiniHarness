@@ -168,7 +168,7 @@ function render(data) {
 
 function controls() {
   $("agents").setAttribute("aria-busy", String(busy));
-  for (const button of document.querySelectorAll("button:not(#close,#closeSidebar,.history-toggle,#menuButton),select")) {
+  for (const button of document.querySelectorAll("main button:not(#menuButton),aside .agent,aside nav button,#new")) {
     button.disabled = busy;
   }
   $("send").disabled = busy || active || !$("question").value.trim();
@@ -201,6 +201,14 @@ function remember(text) {
 
 async function request(action, text) {
   if (busy) return;
+  if (action === "send" && /\bsk-[a-zA-Z0-9_-]{15,}/.test(text)) {
+    $("notice").textContent = "检测到疑似 API Key，已拦截。请在左下角的模型设置中填写。";
+    return;
+  }
+  if ((action === "send" || action === "resume") && !modelPicker.ready()) {
+    modelPicker.open();
+    return;
+  }
   busy = true;
   controls();
   $("notice").textContent = "";
@@ -361,3 +369,4 @@ for (const b of document.querySelectorAll("[data-prompt]")) {
   };
 }
 select(chat, true);
+if (!modelPicker.ready()) modelPicker.open();

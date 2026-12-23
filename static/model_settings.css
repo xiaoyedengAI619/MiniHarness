@@ -1,0 +1,71 @@
+/* 模型设置：沿用 style.css 的主题变量（--accent、--deep、--soft、--wash、--border、--muted）。 */
+
+/* 输入区工具栏里的模型按钮：class="model" 已提供字号和颜色。 */
+#modelButton{min-width:0;max-width:min(260px,62%);min-height:36px;padding:6px 8px 6px 10px;
+  border:1px solid transparent;border-radius:10px}
+#modelButton:hover:not(:disabled){background:var(--wash);border-color:var(--soft);color:var(--deep)}
+#modelButton i{flex:none}
+#modelButton span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#modelButton svg{width:14px;height:14px;transform:rotate(90deg);color:var(--muted)}
+#modelButton[data-configured=false]{background:var(--wash);border-color:var(--soft);color:var(--deep)}
+#demoPanel{width:min(490px,94%);padding:22px}
+#demoTitle{font-size:18px;margin:0 0 4px}
+#demoPanel p{font-size:13px}
+#closeDemo{font-size:24px;padding:0;width:40px;height:40px;flex:none}
+.demo-tabs{display:flex;gap:5px}
+.demo-tabs button{flex:1;font-size:14px;padding:8px 2px;min-height:44px;background:#f4f6fb}
+.demo-tabs [aria-pressed=true],#demoConnect{color:white;background:var(--accent)}
+#demoResult{margin:16px 0}
+#demoAnswer{display:block;margin:6px 0}
+#demoTrace{font:13px/1.8 Consolas,monospace;padding:12px;border-radius:12px;color:var(--deep);background:var(--wash);white-space:pre-wrap;overflow-wrap:anywhere}
+#demoConnect{margin-left:auto;min-height:44px}
+
+/* 对话框整体：内容超高时在框内滚动。 */
+#modelSettings{width:min(460px,calc(100% - 24px));max-height:calc(100dvh - 24px);
+  overflow:auto;overscroll-behavior:contain;padding:22px 24px 20px}
+.settings-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:18px}
+.settings-head>div{flex:1;min-width:0}
+#settingsTitle{margin:0;font-size:18px;font-weight:600;letter-spacing:-.2px}
+#connectionStatus{display:flex;align-items:center;gap:7px;margin-top:4px;font-size:13px}
+#connectionStatus::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:#d79532}
+#connectionStatus[data-state=ready]::before{background:#28b783}
+#closeSettings{flex:none;width:40px;height:40px;margin:-8px -10px 0 0;padding:0;font-size:24px;color:var(--muted)}
+
+/* 字段：标签在上，输入与按钮同行，窄屏自动换行。 */
+.settings-field{margin-bottom:14px}
+.key-label{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.key-label a{font-size:13px;color:var(--deep)}
+.settings-field label{display:block;margin-bottom:6px;font-size:14px;font-weight:600}
+.settings-row{display:flex;flex-wrap:wrap;gap:8px}
+.settings-row input,.settings-row select{flex:1 1 200px;min-width:0;height:42px;padding:0 12px;
+  border:1px solid #ced9f2;border-radius:10px;background:white;font:inherit;font-size:14px;font-weight:400;color:inherit}
+.settings-row input:focus-visible,.settings-row select:focus-visible{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
+.settings-row select:disabled{background:#f5f7fb}
+.settings-row button{flex:none;height:42px;padding:0 14px;font-size:14px;font-weight:600;white-space:nowrap}
+#verifyKey{color:var(--deep);background:var(--wash);border:1px solid var(--soft)}
+#verifyKey:hover:not(:disabled){border-color:var(--mid)}
+#applyModel{color:white;background:var(--accent)}
+#applyModel:hover:not(:disabled){background:var(--deep)}
+
+/* 进度与错误：JS 可设置 data-state="error" 显示为警示色。 */
+#settingsFeedback{margin:2px 0 14px;padding:9px 12px;border-radius:10px;font-size:13px;
+  color:var(--deep);background:var(--wash);overflow-wrap:anywhere}
+#settingsFeedback:empty{display:none}
+#settingsFeedback[data-state=error]{color:#ac5526;background:#fff4ec}
+
+.settings-hint{margin:0;padding:12px 14px 12px 30px;border-radius:12px;background:#f7f9fc;
+  color:var(--muted);font-size:12px;line-height:1.7}
+
+.settings-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}
+.settings-actions button{min-height:40px;font-size:14px}
+#offlineDemo{color:var(--deep);border:1px solid var(--border)}
+#offlineDemo:hover:not(:disabled){background:var(--wash);border-color:var(--mid)}
+#resetModel{margin-left:auto;color:#ac5526}
+#resetModel:hover:not(:disabled){background:#fff4ec}
+
+@media(max-width:460px){
+  #modelSettings{padding:18px 16px 16px;border-radius:18px}
+  .settings-row button,.settings-actions button{flex:1 1 100%;min-height:44px}
+  #resetModel{margin-left:0}
+  #modelButton{min-height:44px}
+}

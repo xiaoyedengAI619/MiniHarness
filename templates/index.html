@@ -3,6 +3,8 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MiniHarness · 对话工作台</title>
 <link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/model_settings.css">
+<script src="/static/model_settings.js" defer></script>
 <script src="/static/chat.js" defer></script>
 </head>
 {% macro agent_buttons(id) %}
@@ -88,7 +90,10 @@
 <div id="recover" hidden>上一轮未完成 <button id="resume">继续执行</button><button id="stop">结束该轮</button></div>
 <form id="composer">
 <textarea id="question" aria-label="输入消息" placeholder="输入消息，或用 /plan 空格加任务分步执行" maxlength="4000" rows="2"></textarea>
-<div class="toolbar"><span class="model"><i class="{{ 'ready' if configured else '' }}"></i>{{ model if configured else '未配置模型密钥' }}</span>
+<div class="toolbar"><button type="button" id="modelButton" class="model" aria-haspopup="dialog"
+  data-configured="{{ 'true' if configured else 'false' }}" data-temporary="{{ 'true' if temporary else 'false' }}"
+  title="设置 API Key 或切换模型"><i class="{{ 'ready' if configured else '' }}"></i>
+  <span>{{ model if configured else '连接模型 · 免 Key 体验' }}</span><svg aria-hidden="true"><use href="#chevron"/></svg></button>
 <button id="send" aria-label="发送" disabled><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></div>
 </form>
 <div id="shortcuts">
@@ -100,6 +105,7 @@
 </div>
 <footer>联网对话可能产生费用　·　天气数据来自 <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></footer>
 </main>
+{% include "model_settings.html" %}
 <dialog id="drawer"><div class="heading">本次对话的待办<button id="close" aria-label="关闭">×</button></div><div id="list"></div></dialog>
 <dialog id="memory" aria-labelledby="memoryTitle">
 <div class="heading"><span id="memoryTitle">跨对话记忆</span><button id="memoryClose" aria-label="关闭记忆设置">×</button></div>
